@@ -10,7 +10,7 @@ description = "Tauri desktop shell for Rustayomi manga reader"
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
-rustayomi-core = { path = "../rustayomi-core" }
+rustayomi-core = { path = "../../rustayomi-core" }
 tauri = { version = "2", features = ["wry", "webkit2gtk"] }
 chrono = "0.4"
 serde = { version = "1.0", features = ["derive"] }

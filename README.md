@@ -3,7 +3,7 @@
 > **Note:** Currently, this project is **Linux Desktop only**. Windows and Android support are on the way!
 
 <p align="center">
-  <img src="Rustayomi-linux/src-tauri/assets/logo.png" alt="Rustayomi Logo" width="160" height="160">
+  <img src="Rustayomi-desktop/src-tauri/assets/logo.png" alt="Rustayomi Logo" width="160" height="160">
 </p>
 
 <p align="center">
@@ -46,11 +46,11 @@
 
 ```
 Rustayomi-repo/
-├── Rustayomi-linux/
-│   ├── rustayomi-core/     # Shared Rust core library, domain models, SQLite repos, sync engine
-│   └── src-tauri/          # Tauri 2 desktop shell, MD3 HTML/JS UI, system tray, IPC commands
-├── Rustayomi-windows/      # (Planned) Windows port
-└── Rustayomi-android/      # (Planned) Android port
+├── rustayomi-core/         # Shared Rust core library (domain models, SQLite repos, sync engine)
+├── Rustayomi-desktop/      # Cross-platform desktop shell (Tauri 2, currently Linux; Windows in progress)
+│   └── src-tauri/          # Tauri 2 desktop shell, MD3 HTML/JS UI, IPC commands
+├── Rustayomi-android/      # (Planned) Android port
+└── .github/workflows/      # CI / release pipeline
 ```
 
 ---
@@ -71,20 +71,29 @@ Rustayomi separates business logic from platform presentation:
 - [Node.js](https://nodejs.org/) & npm (for Tauri CLI)
 - Tauri 2 system dependencies (on Linux: `webkit2gtk4.1-devel`, `gtk3-devel`, `libsoup3-devel`)
 
-### Building for Linux (Desktop)
+### Building for Linux / Windows (Desktop)
 
 ```bash
-cd Rustayomi-repo/Rustayomi-linux
+# Build & test the shared core library
+cd Rustayomi-repo/rustayomi-core
+cargo test
 
-# Build core library tests
-cargo test --manifest-path rustayomi-core/Cargo.toml
-
-# Build Tauri desktop app (release bundles: AppImage, Deb, RPM, Pacman)
+# Build the Tauri desktop app (release bundles: AppImage, Deb, RPM, Pacman / NSIS)
+cd Rustayomi-repo/Rustayomi-desktop
 cargo tauri build --manifest-path src-tauri/Cargo.toml
 
 # Run in development mode
 cargo tauri dev --manifest-path src-tauri/Cargo.toml
 ```
+
+### Releases
+
+The release pipeline lives in `.github/workflows/release-desktop.yml` and cross-compiles
+the desktop shell on both Linux and Windows runners, packaging:
+- **Linux**: `.deb`, `.rpm`, `.AppImage`, `.tar.gz` (pacman)
+- **Windows**: `.exe` (NSIS installer) and `MSI`
+
+Artifacts are attached to the GitHub Release automatically when a `v*` tag is pushed.
 
 ---
 

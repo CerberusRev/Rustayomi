@@ -403,16 +403,14 @@ struct TokenJson {
 /// Extracted fields from a device-authorization JSON body
 ///
 /// The `expires_in` field is included for API fidelity — Google's device
-/// code response includes it — and the application logic now reads it for
-/// proactive token refresh timing.
+/// code response includes it, but the polling interval (`interval`) is used
+/// to determine how frequently to check for authorization.
 #[derive(Debug, Clone, Deserialize)]
 struct DeviceAuthJson {
     device_code: Option<String>,
     user_code: Option<String>,
     verification_url: Option<String>,
     /// Seconds until the device code expires (from Google's response).
-    /// Now read by application logic for proactive token refresh.
-    expires_in: Option<u64>,
     interval: Option<u64>,
     error: Option<String>,
 }

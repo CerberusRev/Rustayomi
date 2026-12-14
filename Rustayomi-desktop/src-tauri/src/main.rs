@@ -2,6 +2,11 @@ use std::path::PathBuf;
 use tokio::time::Instant;
 use tauri::{Manager, State};
 use rustayomi_core::data::scheduler::HybridScheduler;
+use rustayomi_core::data::manga::{MangaRepository, SqliteMangaRepository, MangaUpdate};
+use rustayomi_core::domain::manga::MangaStatus;
+use rustayomi_core::data::chapter::{ChapterRepository, SqliteChapterRepository};
+use rustayomi_core::data::source::{SourceRepository, SqliteSourceRepository, SourceRecord};
+use rustayomi_core::data::track::{TrackRepository, SqliteTrackRepository};
 
 use chrono::Utc;
 use rustayomi_core::data::backup::{BackupFlags, BackupRepository};
@@ -85,6 +90,74 @@ struct GDriveStatusResponse {
 #[derive(Debug, Serialize)]
 struct GDriveDisconnectResponse {
     ok: bool,
+}
+
+/// Manga-related responses
+#[derive(Debug, Serialize)]
+struct MangaListResponse {
+    mangas: Vec<MangaListItem>,
+}
+
+#[derive(Debug, Serialize)]
+struct MangaListItem {
+    id: i64,
+    title: String,
+    author: String,
+    status: String,
+    thumbnail_url: String,
+    source_id: i64,
+    source_name: String,
+    favorite: bool,
+}
+
+#[derive(Debug, Serialize)]
+struct MangaDetailResponse {
+    id: i64,
+    url: String,
+    source_id: i64,
+    title: String,
+    author: String,
+    artist: String,
+    description: String,
+    genre: Vec<String>,
+    status: String,
+    thumbnail_url: String,
+    favorite: bool,
+    notes: String,
+}
+
+#[derive(Debug, Serialize)]
+struct SourceListResponse {
+    sources: Vec<SourceItem>,
+}
+
+#[derive(Debug, Serialize)]
+struct SourceItem {
+    id: i64,
+    name: String,
+    language: String,
+}
+
+#[derive(Debug, Serialize)]
+struct ChapterListResponse {
+    chapters: Vec<ChapterItem>,
+}
+
+#[derive(Debug, Serialize)]
+struct ChapterItem {
+    id: i64,
+    manga_id: i64,
+    title: String,
+    number: String,
+    date_updated: String,
+    read: bool,
+    bookmark: bool,
+    last_page: i32,
+}
+
+#[derive(Debug, Serialize)]
+struct SearchResponse {
+    mangas: Vec<MangaListItem>,
 }
 
 /// Commands -----------------------------------------------------------------
@@ -267,6 +340,249 @@ async fn gdrive_disconnect(state: State<'_, AppState>) -> Result<GDriveDisconnec
     Ok(GDriveDisconnectResponse { ok: true })
 }
 
+/// Manga commands ------------------------------------------------------------
+
+/// List all manga in the library.
+#[tauri::command]
+async fn list_mangas(state: State<'_, AppState>) -> Result<MangaListResponse, AppError> {
+    let repo = SqliteMangaRepository::new(state.db.pool().clone());
+    let mangas = repo.all().await?;
+
+    // Also get source names for each manga
+    let source_repo = SqliteSourceRepository::new(state.db.pool().clone());
+    let sources = source_repo.all().await?;
+    let source_map: std::collections::HashMap<i64, String> = sources
+        .into_iter()
+        .map(|s| (s.id, s.name))
+        .collect();
+
+    let items = mangas.into_iter().map(|m| MangaListItem {
+        id: m.id,
+        title: m.title,
+        author: m.author,
+        status: m.status.to_code().to_string(),
+        thumbnail_url: m.thumbnail_url,
+        source_id: m.source_id,
+        source_name: source_map.get(&m.source_id).cloned().unwrap_or_default(),
+        favorite: m.favorite,
+    }).collect();
+
+    Ok(MangaListResponse { mangas: items })
+}
+
+/// Get detailed manga information.
+#[tauri::command]
+async fn get_manga_details(id: i64, state: State<'_, AppState>) -> Result<MangaDetailResponse, AppError> {
+    let repo = SqliteMangaRepository::new(state.db.pool().clone());
+    let manga = repo.find_by_id(id).await?
+        .ok_or_else(|| AppError::Validation(format!("Manga not found: {}", id)))?;
+
+    Ok(MangaDetailResponse {
+        id: manga.id,
+        url: manga.url,
+        source_id: manga.source_id,
+        title: manga.title,
+        author: manga.author,
+        artist: manga.artist,
+        description: manga.description,
+        genre: manga.genre,
+        status: manga.status.to_code().to_string(),
+        thumbnail_url: manga.thumbnail_url,
+        favorite: manga.favorite,
+        notes: manga.notes,
+    })
+}
+
+/// Search manga in the library.
+#[tauri::command]
+async fn search_mangas(query: String, state: State<'_, AppState>) -> Result<SearchResponse, AppError> {
+    let repo = SqliteMangaRepository::new(state.db.pool().clone());
+    let mangas = repo.all().await?;
+
+    let source_repo = SqliteSourceRepository::new(state.db.pool().clone());
+    let sources = source_repo.all().await?;
+    let source_map: std::collections::HashMap<i64, String> = sources
+        .into_iter()
+        .map(|s| (s.id, s.name))
+        .collect();
+
+    let query_lower = query.to_lowercase();
+    let items = mangas
+        .into_iter()
+        .filter(|m| {
+            m.title.to_lowercase().contains(&query_lower) ||
+            m.author.to_lowercase().contains(&query_lower)
+        })
+        .map(|m| MangaListItem {
+            id: m.id,
+            title: m.title,
+            author: m.author,
+            status: m.status.to_code().to_string(),
+            thumbnail_url: m.thumbnail_url,
+            source_id: m.source_id,
+            source_name: source_map.get(&m.source_id).cloned().unwrap_or_default(),
+            favorite: m.favorite,
+        })
+        .collect();
+
+    Ok(SearchResponse { mangas: items })
+}
+
+/// Source commands -----------------------------------------------------------
+
+/// List all registered sources/extensions.
+#[tauri::command]
+async fn list_sources(state: State<'_, AppState>) -> Result<SourceListResponse, AppError> {
+    let repo = SqliteSourceRepository::new(state.db.pool().clone());
+    let sources = repo.all().await?;
+
+    let items = sources.into_iter().map(|s| SourceItem {
+        id: s.id,
+        name: s.name,
+        language: s.language,
+    }).collect();
+
+    Ok(SourceListResponse { sources: items })
+}
+
+/// Get source details.
+#[tauri::command]
+async fn get_source_details(id: i64, state: State<'_, AppState>) -> Result<SourceItem, AppError> {
+    let repo = SqliteSourceRepository::new(state.db.pool().clone());
+    let source = repo.find(id).await?
+        .ok_or_else(|| AppError::Validation(format!("Source not found: {}", id)))?;
+
+    Ok(SourceItem {
+        id: source.id,
+        name: source.name,
+        language: source.language,
+    })
+}
+
+/// Update source (trigger extension update).
+#[tauri::command]
+async fn update_source(id: i64, state: State<'_, AppState>) -> Result<SourceItem, AppError> {
+    let repo = SqliteSourceRepository::new(state.db.pool().clone());
+    let source = repo.find(id).await?
+        .ok_or_else(|| AppError::Validation(format!("Source not found: {}", id)))?;
+
+    // TODO: Actually trigger extension update
+    // For now just return the source
+    Ok(SourceItem {
+        id: source.id,
+        name: source.name,
+        language: source.language,
+    })
+}
+
+/// Chapter commands ----------------------------------------------------------
+
+/// Fetch chapters for a manga.
+#[tauri::command]
+async fn fetch_chapters(manga_id: i64, state: State<'_, AppState>) -> Result<ChapterListResponse, AppError> {
+    let repo = SqliteChapterRepository::new(state.db.pool().clone());
+    let chapters = repo.all(manga_id).await?;
+
+    let items = chapters.into_iter().map(|c| ChapterItem {
+        id: c.id,
+        manga_id: c.manga_id,
+        title: c.remote_name,
+        number: c.remote_number.map_or("".to_string(), |n| n.to_string()),
+        date_updated: c.remote_date_upload.map_or("".to_string(), |d| d.to_string()),
+        read: c.read,
+        bookmark: c.bookmark,
+        last_page: c.last_page_read,
+    }).collect();
+
+    Ok(ChapterListResponse { chapters: items })
+}
+
+/// Get chapter pages.
+#[tauri::command]
+async fn get_chapter_pages(chapter_id: i64, state: State<'_, AppState>) -> Result<Vec<String>, AppError> {
+    // TODO: Implement chapter page fetching
+    Ok(Vec::new())
+}
+
+/// Save page progress.
+#[tauri::command]
+async fn save_page_progress(manga_id: i64, chapter_id: i64, page: i32, state: State<'_, AppState>) -> Result<(), AppError> {
+    let repo = SqliteChapterRepository::new(state.db.pool().clone());
+    repo.update_last_page(chapter_id, page).await?;
+    Ok(())
+}
+
+/// Get reading stats for a manga.
+#[tauri::command]
+async fn get_reading_stats(manga_id: i64, state: State<'_, AppState>) -> Result<serde_json::Value, AppError> {
+    // TODO: Implement reading stats
+    Ok(serde_json::json!({}))
+}
+
+/// Reader settings commands --------------------------------------------------
+
+#[tauri::command]
+async fn get_reader_settings(state: State<'_, AppState>) -> Result<serde_json::Value, AppError> {
+    // TODO: Implement reader settings
+    Ok(serde_json::json!({}))
+}
+
+#[tauri::command]
+async fn save_reader_settings(settings: serde_json::Value, state: State<'_, AppState>) -> Result<(), AppError> {
+    // TODO: Implement save reader settings
+    Ok(())
+}
+
+/// Appearance settings -------------------------------------------------------
+
+#[tauri::command]
+async fn get_appearance_settings(state: State<'_, AppState>) -> Result<serde_json::Value, AppError> {
+    // TODO: Implement appearance settings
+    Ok(serde_json::json!({}))
+}
+
+#[tauri::command]
+async fn save_appearance_settings(settings: serde_json::Value, state: State<'_, AppState>) -> Result<(), AppError> {
+    // TODO: Implement save appearance settings
+    Ok(())
+}
+
+/// Browse settings -----------------------------------------------------------
+
+#[tauri::command]
+async fn get_browse_settings(state: State<'_, AppState>) -> Result<serde_json::Value, AppError> {
+    // TODO: Implement browse settings
+    Ok(serde_json::json!({}))
+}
+
+#[tauri::command]
+async fn save_browse_settings(settings: serde_json::Value, state: State<'_, AppState>) -> Result<(), AppError> {
+    // TODO: Implement save browse settings
+    Ok(())
+}
+
+/// Scan extensions -----------------------------------------------------------
+
+#[tauri::command]
+async fn scan_extensions_now(state: State<'_, AppState>) -> Result<serde_json::Value, AppError> {
+    // TODO: Implement extension scanning
+    Ok(serde_json::json!({}))
+}
+
+/// Sync settings -------------------------------------------------------------
+
+#[tauri::command]
+async fn get_sync_settings(state: State<'_, AppState>) -> Result<serde_json::Value, AppError> {
+    // TODO: Implement sync settings
+    Ok(serde_json::json!({}))
+}
+
+#[tauri::command]
+async fn save_sync_settings(settings: serde_json::Value, state: State<'_, AppState>) -> Result<(), AppError> {
+    // TODO: Implement save sync settings
+    Ok(())
+}
+
 /// App setup ---------------------------------------------------------------
 
 /// Spawns a periodic scheduler tick task on the Tokio runtime.
@@ -358,10 +674,39 @@ async fn init_state(
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
+            // Manga
+            list_mangas,
+            get_manga_details,
+            search_mangas,
+            // Sources
+            list_sources,
+            get_source_details,
+            update_source,
+            // Chapters
+            fetch_chapters,
+            get_chapter_pages,
+            save_page_progress,
+            get_reading_stats,
+            // Reader settings
+            get_reader_settings,
+            save_reader_settings,
+            // Appearance settings
+            get_appearance_settings,
+            save_appearance_settings,
+            // Browse settings
+            get_browse_settings,
+            save_browse_settings,
+            // Extensions
+            scan_extensions_now,
+            // Sync settings
+            get_sync_settings,
+            save_sync_settings,
+            // Backup & sync
             create_backup,
             pick_backup_file,
             restore_backup,
             sync_now,
+            // Google Drive
             gdrive_connect,
             gdrive_upload_backup,
             gdrive_list_backups,

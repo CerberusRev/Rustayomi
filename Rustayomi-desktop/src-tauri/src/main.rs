@@ -26,6 +26,18 @@ use rustayomi_core::data::sync::gdrive_loopback::{
 use rustayomi_core::data::sync::gdrive_credentials_store::GDriveCredentialStore;
 use rustayomi_core::data::sync::backup_schedule::timestamp_to_name;
 use serde::Serialize;
+use std::fs::OpenOptions;
+use std::io::Write;
+
+// Write startup debug info
+fn write_startup_log(msg: &str) {
+    let mut log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open("/tmp/rustayomi_startup.log")
+        .unwrap();
+    writeln!(log, "[STARTUP] {}", msg).unwrap();
+}
 
 /// Shared application state owned by the Tauri window.
 ///
@@ -362,8 +374,17 @@ async fn gdrive_disconnect(state: State<'_, AppState>) -> Result<GDriveDisconnec
 /// List all manga in the library.
 #[tauri::command]
 async fn list_mangas(state: State<'_, AppState>) -> Result<ApiResponse<MangaListResponse>, AppError> {
+    // Write to debug log file
+    let mut log = OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open("/tmp/rustayomi_debug.log")
+        .unwrap();
+    writeln!(log, "[DEBUG RUST] list_mangas called").unwrap();
+
     let repo = SqliteMangaRepository::new(state.db.pool().clone());
     let mangas = repo.all().await?;
+    writeln!(log, "[DEBUG RUST] Found {} mangas", mangas.len()).unwrap();
 
     // Also get source names for each manga
     let source_repo = SqliteSourceRepository::new(state.db.pool().clone());
@@ -384,7 +405,9 @@ async fn list_mangas(state: State<'_, AppState>) -> Result<ApiResponse<MangaList
         favorite: m.favorite,
     }).collect();
 
-    Ok(ApiResponse::ok(MangaListResponse { mangas: items }))
+    let response = ApiResponse::ok(MangaListResponse { mangas: items });
+    writeln!(log, "[DEBUG RUST] Returning response: success={}, data_count={}", response.success, response.data.as_ref().map(|d| d.mangas.len()).unwrap_or(0)).unwrap();
+    Ok(response)
 }
 
 /// Get detailed manga information.
@@ -689,6 +712,7 @@ async fn init_state(
 }
 
 fn main() {
+    write_startup_log("main() started");
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             // Manga
@@ -731,13 +755,16 @@ fn main() {
             gdrive_disconnect,
         ])
         .setup(|app| {
+            write_startup_log("setup hook called");
             // Tauri's setup hook runs before a Tokio runtime exists;
             // build a small throwaway runtime for DB init.
             let rt = tokio::runtime::Runtime::new().expect("failed to create Tokio runtime");
             let state = rt
                 .block_on(init_state(app.handle()))
                 .expect("failed to initialize Rustayomi state");
+            write_startup_log("init_state completed");
             app.manage(state);
+            write_startup_log("state managed");
             Ok(())
         })
         .run(tauri::generate_context!())

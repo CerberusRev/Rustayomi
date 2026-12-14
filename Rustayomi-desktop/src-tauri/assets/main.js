@@ -10,6 +10,10 @@ const invoke = window.__TAURI__?.invoke
       throw new Error('Tauri API not available (running outside Tauri)');
     };
 
+// Debug: Check Tauri availability
+console.log('[DEBUG JS] window.__TAURI__:', window.__TAURI__);
+console.log('[DEBUG JS] window.__TAURI__?.invoke:', window.__TAURI__?.invoke);
+
 // Backend API types
 /** @type {import('./types.js').Manga} */
 const MangaType = {};
@@ -43,7 +47,15 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 // Home screen invoke calls
 async function listMangas() {
-  return invoke('list_mangas');
+  console.log('[DEBUG JS] Calling list_mangas...');
+  try {
+    const result = await invoke('list_mangas');
+    console.log('[DEBUG JS] list_mangas result:', result);
+    return result;
+  } catch (e) {
+    console.error('[DEBUG JS] list_mangas error:', e);
+    throw e;
+  }
 }
 
 async function getMangaDetails(id) {

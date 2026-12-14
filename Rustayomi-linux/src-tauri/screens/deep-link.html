@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Deep Link</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Deep Link</div>
+      <div class="search">
+        <input type="text" placeholder "Paste deep link...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Deep Link</h2>
+
+      <!-- Link input -->
+      <div class="settings-row">
+        <span class="label">Deep Link URL</span>
+        <input type="text" class="settings-input" id="deepLinkInput" placeholder "https://example.com/manga/123">
+      </div>
+
+      <!-- Link analysis -->
+      <div class="settings-section-title">Link Analysis</h2>
+
+      <div class="card">
+        <div class="title">Parsed Intent</div>
+        <div class="info-row">Action: <span id="parsedAction">--</span></div>
+        <div class="info-row">Data: <span id="parsedData">--</span></div>
+        <div class="info-row">Manga ID: <span id="parsedMangaId">--</span></div>
+      </div>
+
+      <!-- Error handling -->
+      <div class="settings-section-title">Error Handling</h2>
+
+      <div class="settings-row">
+        <span class="label">On Error</span>
+        <select class="settings-select">
+          <option value="skip">Skip</option>
+          <option value="fallback">Fall back to home</option>
+          <option value="error">Show error message</option>
+        </select>
+      </div>
+
+      <!-- Save button -->
+      <div class="settings-row">
+        <button class="btn-primary" onclick="saveDeepLink()">Save</button>
+      </div>
+
+      <div class="settings-status" id="deepLinkStatus"></div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize deep link
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call parse_deep_link or similar from Rust backend
+      console.log('Deep link would parse from Rust backend');
+    });
+
+    async function saveDeepLink() {
+      const input = document.getElementById('deepLinkInput');
+      // TODO: Connect to Rust backend save_deep_link command
+      alert('Would save deep link to Rust backend: ' + input.value);
+    }
+  </script>
+</body>
+</html>

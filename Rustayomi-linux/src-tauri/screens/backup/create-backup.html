@@ -1,0 +1,171 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rustayomi - Create Backup</title>
+  <link rel="stylesheet" href="/tauri/css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top App Bar -->
+    <header class="top-nav">
+      <button class="btn btn-secondary" id="backBtn" style="width: 40px; padding: 4px;">←</button>
+      <div class="title">Create backup</div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content" id="mainContent">
+      <!-- Options Checklist -->
+      <div class="card" style="padding: 24px;">
+        <div style="font-size: 16px; font-weight: 500; margin-bottom: 24px;">Options</div>
+
+        <div class="settings-row">
+          <span class="label"><input type="checkbox" id="includeManga" checked> Include manga</span>
+        </div>
+
+        <div class="settings-row">
+          <span class="label"><input type="checkbox" id="includeChapters" checked> Include chapters</span>
+        </div>
+
+        <div class="settings-row">
+          <span class="label"><input type="checkbox" id="includeCategories" checked> Include categories</span>
+        </div>
+
+        <div class="settings-row">
+          <span class="label"><input type="checkbox" id="includeTracking" checked> Include tracking</span>
+        </div>
+
+        <div class="settings-row">
+          <span class="label"><input type="checkbox" id="includeHistory" checked> Include history</span>
+        </div>
+
+        <div class="settings-row">
+          <span class="label"><input type="checkbox" id="includeSources" checked> Include sources</span>
+        </div>
+      </div>
+
+      <!-- Action Button -->
+      <div style="padding: 24px;">
+        <button class="btn" id="createBackupBtn" style="width: 100%;">
+          Create backup
+          <span id="createBackupProgress" style="display: none; margin-left: 8px; animation: pulse 1.5s infinite;">↻</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- Success Card (initially hidden) -->
+    <div id="successCard" class="card" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: var(--md-sys-color-surface); border: 1px solid var(--md-sys-color-surface-variant); border-radius: 4px; padding: 24px; display: none; flex-direction: column; align-items: center; justify-content: center;">
+      <div style="width: 48px; height: 48px; background: var(--md-sys-color-primary); border-radius: 50%; display: flex; align-items: center; justify-content: margin; margin-bottom: 16px; color: white; font-size: 24px;">✓</div>
+      <div style="text-align: center;">
+        <div style="font-size: 18px; font-weight: 500; margin-bottom: 8px;">Backup created</div>
+        <div id="successFilePath" style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 16px; word-break: break-all;">/path/to/backup.json</div>
+        <button class="btn btn-secondary" id="saveToBtn" style="margin-top: 8px;">Save to...</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    // Mock fallback for window.__TAURI__ not being defined
+    if (window.__TAURI__ === undefined) {
+      window.__TAURI__ = {
+        core: {
+          invoke: async (command, opts = {}) => {
+            // Mock responses
+            if (command === 'create_backup') {
+              return {
+                success: true,
+                data: { path: '/home/user/Rustayomi/backups/backup_rustayomi_20240101_120000.json' }
+              };
+            }
+            if (command === 'pick_backup_file') {
+              return {
+                success: true,
+                data: { path: '/home/user/Rustayomi/backups/backup.json' }
+              };
+            }
+            if (command === 'restore_backup') {
+              return {
+                success: true,
+                data: { restored: 42 }
+              };
+            }
+            if (command === 'clear_database') {
+              return { success: true };
+            }
+            return { success: false, error: 'unknown command' };
+          }
+        }
+      };
+    }
+
+    import { invoke } from '@tauri/api/tauri';
+
+    // State
+    let backupPath: string | null = null;
+
+    // Initialize on DOMContentLoaded
+    document.addEventListener('DOMContentLoaded', async () => {
+      setupEventListeners();
+    });
+
+    // Setup event listeners
+    function setupEventListeners() {
+      // Back button
+      const backBtn = document.getElementById('backBtn');
+      backBtn.addEventListener('click', () => {
+        console.log('Back to home');
+      });
+
+      // Create backup button
+      const createBackupBtn = document.getElementById('createBackupBtn');
+      const successCard = document.getElementById('successCard');
+      const successFilePath = document.getElementById('successFilePath');
+      const saveToBtn = document.getElementById('saveToBtn');
+      const createBackupProgress = document.getElementById('createBackupProgress');
+
+      createBackupBtn.addEventListener('click', async () => {
+        // Collect options
+        const includeManga = (document.getElementById('includeManga') as HTMLInputElement).checked;
+        const includeChapters = (document.getElementById('includeChapters') as HTMLInputElement).checked;
+        const includeCategories = (document.getElementById('includeCategories') as HTMLInputElement).checked;
+        const includeTracking = (document.getElementById('includeTracking') as HTMLInputElement).checked;
+        const includeHistory = (document.getElementById('includeHistory') as HTMLInputElement).checked;
+        const includeSources = (document.getElementById('includeSources') as HTMLInputElement).checked;
+
+        // Show progress
+        createBackupBtn.disabled = true;
+        createBackupProgress.style.display = 'inline-block';
+
+        try {
+          const response = await invoke<ApiResponse<{ path: string }>>('create_backup', {
+            includeManga,
+            includeChapters,
+            includeCategories,
+            includeTracking,
+            includeHistory,
+            includeSources
+          });
+          if (response.success && response.data) {
+            backupPath = response.data.path;
+            successFilePath.textContent = backupPath;
+            successCard.style.display = 'flex';
+          } else {
+            console.error('Backup failed:', response.error);
+          }
+        } catch (error) {
+          console.error('Backup failed:', error);
+        } finally {
+          createBackupBtn.disabled = false;
+          createBackupProgress.style.display = 'none';
+        }
+      });
+
+      // Save to button
+      saveToBtn.addEventListener('click', () => {
+        console.log('Save to clicked, path:', backupPath);
+      });
+    }
+  </script>
+</body>
+</html>

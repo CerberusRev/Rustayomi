@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Worker Info</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Worker Info</div>
+      <div class="search">
+        <input type="text" placeholder="Search...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Worker Info</h2>
+
+      <!-- Active workers -->
+      <div class="settings-section-title">Active Workers</h2>
+
+      <div class="grid" id="workersGrid">
+        <!-- Worker cards would be generated here -->
+        <div class="card">
+          <span class="title">Manga Update Check</span>
+          <span class="status">Running</span>
+          <span class="progress">45%</progress>
+        </div>
+        <div class="card">
+          <span class="title">Database Migration</span>
+          <span class="status">Pending</span>
+        </div>
+        <div class="card">
+          <span class="title">Source Update</span>
+          <span class="status">Completed</span>
+        </div>
+      </div>
+
+      <!-- Constraints -->
+      <div class="settings-section-title">Constraints</h2>
+
+      <div class="settings-row">
+        <span class="label">Network Required</span>
+        <label class="settings-switch">
+          <input type="checkbox" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Battery Saver Mode</span>
+        <label class="settings-switch">
+          <input type="checkbox" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Max Concurrent Workers</span>
+        <input type="number" class="settings-input" value "4" min "1" max "10">
+      </div>
+
+      <!-- Save button -->
+      <div class="settings-row">
+        <button class="btn-primary" onclick="saveWorkerInfo()">Save</button>
+      </div>
+
+      <div class="settings-status" id="workerInfoStatus"></div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize worker info
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call get_worker_info or similar from Rust backend
+      console.log('Worker info would load from Rust backend');
+    });
+
+    async function saveWorkerInfo() {
+      // TODO: Connect to Rust backend save_worker_info command
+      alert('Would save worker info to Rust backend');
+    }
+  </script>
+</body>
+</html>

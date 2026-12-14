@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Track Dialog</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Track Dialog</div>
+      <div class="search">
+        <input type="text" placeholder "Search...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Track Dialog</h2>
+
+      <!-- Tracker services -->
+      <div class="settings-section-title">Tracker Services</h2>
+
+      <div class="grid" id="trackerServices">
+        <!-- Tracker cards would be generated here -->
+        <div class="card">
+          <span class="title">MAL</span>
+          <span class="status">Active</span>
+        </div>
+        <div class="card">
+          <span class="title">AniList</span>
+          <span class="status">Active</span>
+        </div>
+        <div class="card">
+          <span class="title">Kitsu</span>
+          <span class="status">Inactive</span>
+        </div>
+      </div>
+
+      <!-- Manual sync -->
+      <div class="settings-section-title">Manual Sync</h2>
+
+      <div class="settings-row">
+        <span class="label">Force Sync Now</span>
+        <button class="btn" onclick="forceSync()">Sync Now</button>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Last Sync</span>
+        <input type="text" class="settings-input" value "Just now" readonly>
+      </div>
+
+      <!-- Save button -->
+      <div class="settings-row">
+        <button class="btn-primary" onclick="saveTrackDialog()">Save</button>
+      </div>
+
+      <div class="settings-status" id="trackDialogStatus"></div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize tracker services
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call get_tracker_services or similar from Rust backend
+      console.log('Tracker services would load from Rust backend');
+    });
+
+    async function forceSync() {
+      // TODO: Connect to Rust backend force_sync command
+      alert('Would force sync tracker services');
+    }
+
+    async function saveTrackDialog() {
+      // TODO: Connect to Rust backend save_track_dialog command
+      alert('Would save track dialog settings');
+    }
+  </script>
+</body>
+</html>

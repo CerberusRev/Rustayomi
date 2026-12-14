@@ -1,0 +1,175 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rustayomi - Debug Info</title>
+  <link rel="stylesheet" href="/tauri/css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top App Bar -->
+    <header class="top-nav">
+      <div class="title">Debug info</div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Info Sections -->
+      <div class="card" style="margin-bottom: 24px;">
+        <div style="font-size: 14px; color: var(--md-sys-color-on-surface); margin-bottom: 16px;">Device</div>
+        <div class="grid" style="gap: 16px;">
+          <div>
+            <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">OS</div>
+            <div style="font-family: monospace; color: var(--md-sys-color-on-surface);" id="debugOs">Unknown</div>
+          </div>
+          <div>
+            <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">Arch</div>
+            <div style="font-family: monospace; color: var(--md-sys-color-on-surface);" id="debugArch">Unknown</div>
+          </div>
+          <div>
+            <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">Hostname</div>
+            <div style="font-family: monospace; color: var(--md-sys-color-on-surface);" id="debugHostname">Unknown</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 24px;">
+        <div style="font-size: 14px; color: var(--md-sys-color-on-surface); margin-bottom: 16px;">App</div>
+        <div class="grid" style="gap: 16px;">
+          <div>
+            <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">Version</div>
+            <div style="font-family: monospace; color: var(--md-sys-color-on-surface);" id="debugVersion">0.1.0</div>
+          </div>
+          <div>
+            <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">Build Time</div>
+            <div style="font-family: monospace; color: var(--md-sys-color-on-surface);" id="debugBuildTime">Unknown</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom: 24px;">
+        <div style="font-size: 14px; color: var(--md-sys-color-on-surface); margin-bottom: 16px;">Memory</div>
+        <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 8px;">(approximate)</div>
+        <div class="grid" style="gap: 16px;">
+          <div>
+            <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">Heap Total</div>
+            <div style="font-family: monospace; color: var(--md-sys-color-on-surface);" id="debugHeapTotal">N/A</div>
+          </div>
+          <div>
+            <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">Heap Used</div>
+            <div style="font-family: monospace; color: var(--md-sys-color-on-surface);" id="debugHeapUsed">N/A</div>
+          </div>
+        </div>
+        <p style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">
+          Use performance.memory if available, else mock data
+        </p>
+      </div>
+
+      <div class="card" style="margin-bottom: 24px;">
+        <div style="font-size: 14px; color: var(--md-sys-color-on-surface); margin-bottom: 16px;">Database</div>
+        <div class="grid" style="gap: 16px;">
+          <div>
+            <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">Path</div>
+            <div style="font-family: monospace; color: var(--md-sys-color-on-surface);" id="debugDbPath">N/A</div>
+          </div>
+          <div>
+            <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">Size</div>
+            <div style="font-family: monospace; color: var(--md-sys-color-on-surface);" id="debugDbSize">N/A</div>
+          </div>
+          <div>
+            <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">Entry Counts</div>
+            <div style="font-family: monospace; color: var(--md-sys-color-on-surface);" id="debugDbEntries">N/A</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Copy Debug Info Button -->
+      <div style="margin-top: 32px; padding-top: 24px; border-top: 1px solid var(--md-sys-color-surface-variant);">
+        <button class="btn btn-secondary" id="copyDebugBtn" style="width: 100%; padding: 12px;">
+          Copy debug info
+        </button>
+      </div>
+    </main>
+  </div>
+
+  <script type="module">
+    // Mock data - in a real app, these would come from system APIs
+    const mockDebugInfo = {
+      os: 'Linux x86_64',
+      arch: 'x86_64',
+      hostname: 'rustayomi-desktop',
+      version: '0.1.0',
+      buildTime: '2026-12-13',
+      heapTotal: 'N/A (no performance.memory)',
+      heapUsed: 'N/A (no performance.memory)',
+      dbPath: './library.db',
+      dbSize: '~50MB',
+      dbEntries: '12 manga, 45 chapters'
+    };
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Populate debug info fields
+      document.getElementById('debugOs').textContent = mockDebugInfo.os;
+      document.getElementById('debugArch').textContent = mockDebugInfo.arch;
+      document.getElementById('debugHostname').textContent = mockDebugInfo.hostname;
+      document.getElementById('debugVersion').textContent = mockDebugInfo.version;
+      document.getElementById('debugBuildTime').textContent = mockDebugInfo.buildTime;
+      document.getElementById('debugHeapTotal').textContent = mockDebugInfo.heapTotal;
+      document.getElementById('debugHeapUsed').textContent = mockDebugInfo.heapUsed;
+      document.getElementById('debugDbPath').textContent = mockDebugInfo.dbPath;
+      document.getElementById('debugDbSize').textContent = mockDebugInfo.dbSize;
+      document.getElementById('debugDbEntries').textContent = mockDebugInfo.dbEntries;
+
+      // Copy debug info button
+      const copyBtn = document.getElementById('copyDebugBtn');
+      const textToCopy = `
+Rustayomi Debug Information
+=========================
+OS: ${mockDebugInfo.os}
+Arch: ${mockDebugInfo.arch}
+Hostname: ${mockDebugInfo.hostname}
+
+App Version: ${mockDebugInfo.version}
+Build Time: ${mockDebugInfo.buildTime}
+
+Memory:
+  Heap Total: ${mockDebugInfo.heapTotal}
+  Heap Used: ${mockDebugInfo.heapUsed}
+
+Database:
+  Path: ${mockDebugInfo.dbPath}
+  Size: ${mockDebugInfo.dbSize}
+  Entry Counts: ${mockDebugInfo.dbEntries}
+      `.trim();
+
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(textToCopy);
+          // Visual feedback
+          copyBtn.textContent = 'Copied!';
+          setTimeout(() => { copyBtn.textContent = 'Copy debug info'; }, 2000);
+        } catch (err) {
+          console.error('Failed to copy debug info:', err);
+          // Fallback for older browsers
+          const textarea = document.createElement('textarea');
+          textarea.value = textToCopy;
+          textarea.style.position = 'fixed';
+          textarea.style.opacity = '0';
+          document.body.appendChild(textarea);
+          textarea.select();
+          try {
+            document.execCommand('copy');
+            copyBtn.textContent = 'Copied!';
+            setTimeout(() => { copyBtn.textContent = 'Copy debug info'; }, 2000);
+          } catch (e) {
+            copyBtn.textContent = 'Failed';
+            setTimeout(() => { copyBtn.textContent = 'Copy debug info'; }, 2000);
+          }
+          document.body.removeChild(textarea);
+        }
+      });
+    });
+  </script>
+</body>
+</html>

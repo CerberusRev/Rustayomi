@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Migrate Manga</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Migrate Manga</div>
+      <div class="search">
+        <input type="text" placeholder="Search...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Migrate Manga</h2>
+
+      <!-- Source selection -->
+      <div class="settings-section-title">Source Selection</h2>
+
+      <div class="source-card">
+        <span class="source-chip current" data-source="mihon">Mihon</span>
+        <span class="source-chip" data-source="tachiyomisy">TachiyomiSY</span>
+      </div>
+
+      <!-- Manga selection -->
+      <div class="settings-section-title">Manga Selection</h2>
+
+      <div class="grid">
+        <!-- Manga cards would be generated here -->
+        <div class="card">
+          <span class="badge">New</span>
+          <div class="title">Manga Title 1</div>
+          <div class="status">ongoing</div>
+        </div>
+        <div class="card">
+          <span class="badge">New</span>
+          <div class="title">Manga Title 2</div>
+          <div class="status">completed</div>
+        </div>
+      </div>
+
+      <!-- Bottom bar -->
+      <div class="bottom-bar">
+        <div class="selection-header">
+          <h3>20 manga selected</h3>
+          <button class="btn-primary" onclick="startMigration()">Start Migration</button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // Source chip selection
+    document.querySelectorAll('.source-chip').forEach(chip => {
+      chip.addEventListener('click', () => {
+        document.querySelectorAll('.source-chip').forEach(c => c.classList.remove('current'));
+        chip.classList.add('current');
+      });
+    });
+
+    async function startMigration() {
+      // TODO: Connect to Rust backend migrate_manga command
+      alert('Migration started - would call migrate_manga Rust command');
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,39 @@
+[package]
+name = "rustayomi-core"
+version = "0.1.0"
+edition = "2021"
+authors = ["Rustayomi Contributors"]
+license = "Apache-2.0"
+description = "Shared Rust core library for Rustayomi manga reader"
+
+[lib]
+name = "rustayomi_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rustayomi-desktop"
+path = "src/bin/rustayomi-desktop.rs"
+
+[dependencies]
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "1.0"
+anyhow = "1.0"
+async-trait = "0.1"
+sqlx = { version = "0.9", default-features = false, features = [
+    "runtime-tokio",
+    "sqlite",
+    "macros",
+    "migrate",
+] }
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "io-util", "macros", "io-std", "signal", "process"] }
+tracing = "0.1"
+which = "4.0"
+chrono = "0.4"
+flate2 = { version = "1.0", features = ["zlib"] }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "json"] }
+
+[dev-dependencies]
+proptest = "1.4"
+tempfile = "3.10"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "io-util", "macros", "io-std", "signal", "process", "test-util"] }

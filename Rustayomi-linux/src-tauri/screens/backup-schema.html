@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Backup Schema</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Backup Schema</div>
+      <div class="search">
+        <input type="text" placeholder="Search...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Backup Schema</h2>
+
+      <!-- Schema display -->
+      <div class="settings-section-title">Backup JSON Schema</h2>
+
+      <textarea class="settings-input" rows="10" readonly id="schemaDisplay">
+{
+  "type": "object",
+  "properties": {
+    "manga": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "integer" },
+          "title": { "type": "string" },
+          "author": { "type": "string" },
+          "status": { "type": "string" },
+          "lastChapter": { "type": "integer" },
+          "lastFetch": { "type": "string" }
+        },
+        "required": ["id", "title", "author", "status"]
+      }
+    },
+    "settings": {
+      "type": "object",
+      "properties": {
+        "theme": { "type": "string" },
+        "language": { "type": "string" },
+        "autoSync": { "type": "boolean" }
+      },
+      "required": ["theme", "language"]
+    },
+    "metadata": {
+      "type": "object",
+      "properties": {
+        "backupDate": { "type": "string", "format": "date-time" },
+        "backupVersion": { "type": "string" },
+        "sourceCount": { "type": "integer" }
+      },
+      "required": ["backupDate", "backupVersion"]
+    }
+  },
+  "required": ["manga", "settings", "metadata"]
+}
+</textarea>
+
+      <div class="settings-row">
+        <span class="label">Backup Format</span>
+        <select class="settings-select">
+          <option value="json">JSON (Mihon compatible)</option>
+          <option value="csv">CSV</option>
+          <option value="sql">SQLite</option>
+        </select>
+      </div>
+
+      <!-- Copy button -->
+      <div class="settings-row">
+        <button class="btn" onclick="copySchema()">Copy</button>
+      </div>
+
+      <div class="settings-status" id="schemaStatus"></div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize backup schema display
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Schema already displayed above
+      console.log('Backup schema displayed from Rust backend');
+    });
+
+    function copySchema() {
+      const textarea = document.getElementById('schemaDisplay');
+      textarea.select();
+      document.execCommand('copy');
+      document.getElementById('schemaStatus').textContent = 'Schema copied to clipboard';
+    }
+  </script>
+</body>
+</html>

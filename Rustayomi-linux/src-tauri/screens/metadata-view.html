@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Metadata View</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Metadata View</div>
+      <div class="search">
+        <input type="text" placeholder "Search metadata...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Metadata View</h2>
+
+      <!-- Manga metadata -->
+      <div class="settings-section-title">Manga Metadata</h2>
+
+      <div class="card">
+        <div class="title" id="metadataTitle">Manga Title</div>
+        <div class="info-row">Chapter: <span id="metadataChapter">--</span></div>
+        <div class="info-row">Volume: <span id="metadataVolume">--</span></div>
+        <div class="info-row">Author: <span id="metadataAuthor">--</span></div>
+        <div class="info-row">Artist: <span id="metadataArtist">--</span></div>
+        <div class="info-row">Rating: <span id="metadataRating">--</span></div>
+        <div class="info-row">Status: <span id="metadataStatus">--</span></div>
+        <div class="info-row">Last Updated: <span id="metadataLastUpdated">--</span></div>
+      </div>
+
+      <!-- Raw metadata display -->
+      <div class="settings-section-title">Raw Metadata</h2>
+
+      <textarea class="settings-input" rows="5" readonly id="rawMetadata">
+{
+  "title": "Manga Title",
+  "alternative_titles": [],
+  "authors": ["Author Name"],
+  "artists": ["Artist Name"],
+  "status": "ongoing",
+  "rating": "safe",
+  "genre": ["Action", "Adventure"],
+  "synopsis": "Manga description...",
+  "volumes": 10,
+  "chapters": 50,
+  "serialization": "Weekly Shonen Jump",
+  "publishers": ["Publisher Name"]
+}
+</textarea>
+
+      <!-- Buttons -->
+      <div class="settings-row">
+        <button class="btn" onclick="copyMetadata()">Copy</button>
+        <button class="btn-secondary" onclick="exportMetadata()">Export</button>
+      </div>
+
+      <div class="settings-status" id="metadataStatus"></div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize metadata view
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call get_metadata or similar from Rust backend
+      console.log('Metadata would load from Rust backend');
+    });
+
+    function copyMetadata() {
+      const textarea = document.getElementById('rawMetadata');
+      textarea.select();
+      document.execCommand('copy');
+      document.getElementById('metadataStatus').textContent = 'Metadata copied';
+    }
+
+    async function exportMetadata() {
+      // TODO: Connect to Rust backend export_metadata command
+      alert('Would export metadata from Rust backend');
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Source Feed</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Source Feed</div>
+      <div class="search">
+        <input type="text" placeholder "Search feeds...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Source Feed</h2>
+
+      <!-- Feed options -->
+      <div class="settings-section-title">Feed Options</h2>
+
+      <div class="settings-row">
+        <span class="label">Latest/Updated Toggle</span>
+        <select class="settings-select">
+          <option value="latest">Show Latest</option>
+          <option value="updated">Show Updated</option>
+        </select>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Extension Selection</span>
+        <select class="settings-select">
+          <option value="">All Extensions</option>
+          <!-- Options populated from backend -->
+        </select>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Refresh Interval (hours)</span>
+        <input type="number" class="settings-input" value "24" min "1" max "168">
+      </div>
+
+      <!-- Save button -->
+      <div class="settings-row">
+        <button class="btn-primary" onclick="saveSourceFeed()">Save</button>
+      </div>
+
+      <div class="settings-status" id="sourceFeedStatus"></div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize source feed
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call get_source_feed or similar from Rust backend
+      console.log('Source feed would load from Rust backend');
+    });
+
+    async function saveSourceFeed() {
+      // TODO: Connect to Rust backend save_source_feed command
+      alert('Would save source feed to Rust backend');
+    }
+  </script>
+</body>
+</html>

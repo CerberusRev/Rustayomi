@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sources</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Sources</div>
+      <div class="search">
+        <input type="text" placeholder="Search sources...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Sources</h2>
+
+      <!-- Source add button -->
+      <button class="btn" onclick="addSource()">Add Source</button>
+
+      <!-- Source list -->
+      <div class="grid" id="sourceList">
+        <!-- Sources would be loaded here -->
+        <div class="card">
+          <span class="title">Example Source</span>
+          <span class="status">active</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    async function addSource() {
+      // TODO: Connect to Rust backend add_category or source management
+      alert('Add source would connect to Rust backend');
+    }
+
+    // Initialize source list
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call list_sources from Rust backend
+      console.log('Sources would load from Rust backend');
+    });
+  </script>
+</body>
+</html>

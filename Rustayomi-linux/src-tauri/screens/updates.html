@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Updates</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Updates</div>
+      <div class="search">
+        <input type="text" placeholder="Search...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Updates</h2>
+
+      <!-- Updates list -->
+      <div class="grid" id="updatesList">
+        <!-- Updates would be loaded here -->
+        <div class="card">
+          <span class="title">Manga Title</span>
+          <span class="status">has update</span>
+        </div>
+      </div>
+
+      <!-- No updates message -->
+      <div class="card hidden" id="noUpdates">
+        <div class="title">No Updates</div>
+        <p>All your manga are up to date.</p>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize updates list
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call list_categories or similar from Rust backend
+      console.log('Updates would load from Rust backend');
+    });
+  </script>
+</body>
+</html>

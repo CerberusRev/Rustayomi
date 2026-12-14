@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Source Preferences</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Source Preferences</div>
+      <div class="search">
+        <input type="text" placeholder="Search...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Source Preferences</h2>
+
+      <!-- Source-specific filters -->
+      <div class="settings-section-title">Source Filters</h2>
+
+      <div class="settings-row">
+        <span class="label">NSFW Content</span>
+        <label class="settings-switch">
+          <input type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Language Priority</span>
+        <select class="settings-select">
+          <option value="">Default</option>
+          <option value="en">English</option>
+          <option value="ja">Japanese</option>
+          <option value="zh">Chinese</option>
+        </select>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Login Status</span>
+        <select class="settings-select">
+          <option value="">Not Logged In</option>
+          <option value="loggedIn">Logged In</option>
+          <option value="unknown">Unknown</option>
+        </select>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

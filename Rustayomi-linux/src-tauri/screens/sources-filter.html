@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Sources Filter</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Sources Filter</div>
+      <div class="search">
+        <input type="text" placeholder "Filter sources...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Sources Filter</h2>
+
+      <!-- Source type filter -->
+      <div class="settings-row">
+        <span class="label">Source Type</span>
+        <select class="settings-select">
+          <option value="">All Types</option>
+          <option value="mihon">Mihon</option>
+          <option value="tachiyomisy">TachiyomiSY</option>
+          <option value="rss">RSS</option>
+          <option value="apk">APK</option>
+        </select>
+      </div>
+
+      <!-- NSFW filter -->
+      <div class="settings-row">
+        <span class="label">NSFW Content</span>
+        <label class="settings-switch">
+          <input type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <!-- Language filter -->
+      <div class="settings-row">
+        <span class="label">Language</span>
+        <select class="settings-select">
+          <option value="">All Languages</option>
+          <option value="ja">Japanese</option>
+          <option value="en">English</option>
+          <option value="zh">Chinese</option>
+          <option value="ko">Korean</option>
+        </select>
+      </div>
+
+      <!-- Status filter -->
+      <div class="settings-row">
+        <span class="label">Status</span>
+        <select class="settings-select">
+          <option value="">All Statuses</option>
+          <option value="active">Active</option>
+          <option value="error">Error</option>
+          <option value="disabled">Disabled</option>
+        </select>
+      </div>
+
+      <!-- Save button -->
+      <div class="settings-row">
+        <button class="btn-primary" onclick="saveSourcesFilter()">Save</button>
+      </div>
+
+      <div class="settings-status" id="sourcesFilterStatus"></div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize sources filter
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call get_sources_filter or similar from Rust backend
+      console.log('Sources filter would load from Rust backend');
+    });
+
+    async function saveSourcesFilter() {
+      // TODO: Connect to Rust backend save_sources_filter command
+      alert('Would save sources filter to Rust backend');
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Upcoming</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Upcoming</div>
+      <div class="search">
+        <input type="text" placeholder="Search...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Scheduled Updates</h2>
+
+      <!-- Scheduled updates list -->
+      <div class="grid" id="upcomingList">
+        <!-- Updates would be loaded here -->
+        <div class="card">
+          <span class="title">Manga Title</span>
+          <span class="status">scheduled</span>
+        </div>
+      </div>
+
+      <div class="settings-divider"></div>
+
+      <!-- No upcoming updates -->
+      <div class="card hidden" id="noUpcoming">
+        <div class="title">No Upcoming Updates</div>
+        <p>All your manga are up to date.</p>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize upcoming updates
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call upcoming from Rust backend
+      console.log('Upcoming updates would load from Rust backend');
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,393 @@
+/* Material Design 3 Dark Theme for Rustayomi */
+:root {
+  --md-sys-color-surface: #121212;
+  --md-sys-color-surface-variant: #1e1e1e;
+  --md-sys-color-on-surface: #e0e0e0;
+  --md-sys-color-on-surface-variant: #b0b0b0;
+  --md-sys-color-primary: #626262;
+  --md-sys-color-primary-container: #2c2c2c;
+  --md-sys-color-secondary: #03dac6;
+  --md-sys-color-error: #f44336;
+  --md-sys-color-background: #121212;
+}
+
+/* Base styles */
+body {
+  margin: 0;
+  padding: 0;
+  font-family: 'Roboto', 'Roboto Draft', sans-serif;
+  background-color: var(--md-sys-color-background);
+  color: var(--md-sys-color-on-surface);
+  overflow-x: hidden;
+}
+
+/* App container */
+#root {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+/* Top navigation bar */
+.top-nav {
+  background-color: var(--md-sys-color-surface);
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--md-sys-color-surface-variant);
+  height: 56px;
+}
+
+.top-nav .title {
+  font-size: 24px;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
+}
+
+.top-nav .search {
+  display: flex;
+  align-items: center;
+  background-color: var(--md-sys-color-surface-variant);
+  padding: 4px 12px;
+  border-radius: 4px;
+}
+
+.top-nav .search input {
+  background: transparent;
+  border: none;
+  outline: none;
+  color: var(--md-sys-color-on-surface);
+  font-size: 14px;
+  width: 200px;
+}
+
+/* Sidebar */
+.sidebar {
+  width: 240px;
+  background-color: var(--md-sys-color-surface);
+  min-height: 100vh;
+  padding: 16px;
+  border-right: 1px solid var(--md-sys-color-surface-variant);
+}
+
+.sidebar .section {
+  margin-bottom: 24px;
+}
+
+.sidebar .section-title {
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface-variant);
+  margin-bottom: 8px;
+}
+
+.sidebar .nav-item {
+  display: block;
+  padding: 8px 12px;
+  border-radius: 4px;
+  color: var(--md-sys-color-on-surface);
+  text-decoration: none;
+  margin-bottom: 2px;
+  font-size: 15px;
+}
+
+.sidebar .nav-item:hover {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary);
+}
+
+/* Main content area */
+.main-content {
+  flex: 1;
+  padding: 16px;
+  overflow-y: auto;
+}
+
+/* Card component */
+.card {
+  background-color: var(--md-sys-color-surface);
+  border-radius: 4px;
+  padding: 16px;
+  margin-bottom: 16px;
+  border: 1px solid var(--md-sys-color-surface-variant);
+}
+
+/* Button component */
+.btn {
+  display: inline-block;
+  padding: 6px 12px;
+  background-color: var(--md-sys-color-primary);
+  color: #fff;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 500;
+  transition: background-color 0.2s;
+}
+
+.btn:hover {
+  background-color: #595959;
+}
+
+.btn-secondary {
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface);
+}
+
+.btn-secondary:hover {
+  background-color: #353535;
+}
+
+/* Status badge */
+.badge {
+  display: inline-block;
+  padding: 2px 8px;
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary);
+  border-radius: 4px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+/* List item */
+.list-item {
+  display: flex;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--md-sys-color-surface-variant);
+}
+
+.list-item:last-child {
+  border-bottom: none;
+}
+
+.list-item .title {
+  flex: 1;
+  font-size: 15px;
+  color: var(--md-sys-color-on-surface);
+}
+
+.list-item .status {
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 12px;
+}
+
+/* Grid layout */
+.grid {
+  display: grid;
+  gap: 16px;
+}
+
+.grid .card {
+  margin: 0;
+}
+
+/* Hidden class */
+.hidden {
+  display: none !important;
+}
+
+/* ===== Settings screens ===== */
+
+/* Settings section header */
+.settings-section-title {
+  font-size: 20px;
+  font-weight: 500;
+  color: var(--md-sys-color-on-surface);
+  margin: 24px 0 16px 0;
+}
+
+.settings-section-title:first-child {
+  margin-top: 0;
+}
+
+/* Settings row: label + control */
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--md-sys-color-surface-variant);
+}
+
+.settings-row:last-child {
+  border-bottom: none;
+}
+
+.settings-row .label {
+  font-size: 14px;
+  color: var(--md-sys-color-on-surface-variant);
+}
+
+.settings-row .control {
+  flex-shrink: 0;
+}
+
+/* Form inputs */
+.settings-input,
+.settings-select {
+  padding: 8px 12px;
+  background: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface);
+  border: 1px solid var(--md-sys-color-surface);
+  border-radius: 4px;
+  font-size: 14px;
+  outline: none;
+}
+
+.settings-input:focus,
+.settings-select:focus {
+  border-color: var(--md-sys-color-primary);
+}
+
+.settings-input[type='number'] {
+  width: 80px;
+}
+
+/* Toggle switch (Material Design 3 style) */
+.settings-switch {
+  position: relative;
+  display: inline-block;
+  width: 52px;
+  height: 32px;
+  flex-shrink: 0;
+}
+
+.settings-switch input {
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+
+.settings-switch .slider {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  background-color: var(--md-sys-color-surface-variant);
+  border: 2px solid var(--md-sys-color-on-surface-variant);
+  border-radius: 16px;
+  transition: background-color 0.2s, border-color 0.2s;
+}
+
+.settings-switch .slider::before {
+  content: '';
+  position: absolute;
+  height: 16px;
+  width: 16px;
+  left: 6px;
+  top: 6px;
+  background-color: var(--md-sys-color-on-surface-variant);
+  border-radius: 50%;
+  transition: transform 0.2s, background-color 0.2s;
+}
+
+.settings-switch input:checked + .slider {
+  background-color: var(--md-sys-color-primary);
+  border-color: var(--md-sys-color-primary);
+}
+
+.settings-switch input:checked + .slider::before {
+  transform: translateX(20px);
+  background-color: #fff;
+}
+
+/* Section divider */
+.settings-divider {
+  margin: 24px 0;
+  border: none;
+  border-top: 1px solid var(--md-sys-color-surface-variant);
+}
+
+/* Status message line (backup/sync feedback) */
+.settings-status {
+  font-size: 12px;
+  color: var(--md-sys-color-on-surface-variant);
+  margin-top: 8px;
+  min-height: 16px;
+  word-break: break-all;
+}
+
+/* Responsive */
+@media (max-width: 600px) {
+  .sidebar {
+    width: 160px;
+  }
+
+  .top-nav .search input {
+    width: 150px;
+  }
+}
+/* ===== Migration screens ===== */
+
+/* Source card in migration */
+.source-card {
+  cursor: pointer;
+  transition: background-color 0.2s;
+}
+
+.source-card:hover {
+  background-color: var(--md-sys-color-primary-container);
+}
+
+/* Source chip for source selector */
+.source-chip {
+  display: inline-block;
+  padding: 6px 12px;
+  background-color: var(--md-sys-color-surface-variant);
+  color: var(--md-sys-color-on-surface-variant);
+  border-radius: 16px;
+  font-size: 12px;
+  font-weight: 500;
+  margin-right: 8px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: background-color 0.2s, color 0.2s;
+}
+
+.source-chip:hover {
+  background-color: var(--md-sys-color-primary-container);
+  color: var(--md-sys-color-on-primary);
+}
+
+.source-chip.current {
+  background-color: var(--md-sys-color-primary);
+  color: #fff;
+}
+
+/* Bottom bar for migration selection */
+.bottom-bar {
+  position: sticky;
+  bottom: 0;
+  padding: 16px;
+  background: linear-gradient(to top, var(--md-sys-color-surface), transparent);
+  backdrop-filter: blur(4px);
+  border-top: 1px solid var(--md-sys-color-surface-variant);
+}
+
+/* Selection header */
+.selection-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.selection-header h3 {
+  font-size: 18px;
+  color: var(--md-sys-color-on-surface);
+  margin: 0;
+}
+
+/* Primary button variant */
+.btn-primary {
+  background-color: var(--md-sys-color-primary);
+  color: #fff;
+}
+
+.btn-primary:hover {
+  background-color: #595959;
+}

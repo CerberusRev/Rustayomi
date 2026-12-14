@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Search Settings</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Search</div>
+      <div class="search">
+        <input type="text" placeholder="Search...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Search Settings</h2>
+
+      <!-- Search filtering -->
+      <div class="settings-section-title">Search Filters</h2>
+
+      <div class="settings-row">
+        <span class="label">Include NSFW</span>
+        <label class="settings-switch">
+          <input type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Minimum Rating</span>
+        <select class="settings-select">
+          <option value="none">None</option>
+          <option value="mature">Mature</option>
+          <option value="explicit">Explicit</option>
+        </select>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Category Filter</span>
+        <select class="settings-select">
+          <option value="">All Categories</option>
+          <option value="action">Action</option>
+          <option value="comedy">Comedy</option>
+          <option value="drama">Drama</option>
+          <option value="fantasy">Fantasy</option>
+          <option value="sci-fi">Sci-Fi</option>
+          <option value="horror">Horror</option>
+        </select>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Language Filter</span>
+        <select class="settings-select">
+          <option value="">All Languages</option>
+          <option value="ja">Japanese</option>
+          <option value="en">English</option>
+          <option value="zh">Chinese</option>
+          <option value="ko">Korean</option>
+        </select>
+      </div>
+
+      <!-- Save button -->
+      <div class="settings-row">
+        <button class="btn-primary" onclick="saveSearch()">Save</button>
+      </div>
+
+      <div class="settings-status" id="searchStatus"></div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize search settings
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call get_search_settings or similar from Rust backend
+      console.log('Search settings would load from Rust backend');
+    });
+
+    async function saveSearch() {
+      // TODO: Connect to Rust backend save_search_settings command
+      alert('Would save search settings to Rust backend');
+    }
+  </script>
+</body>
+</html>

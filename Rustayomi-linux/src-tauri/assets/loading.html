@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Loading</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      background-color: #121212; /* Main surface color */
+      color: #03dac6; /* Main accent color for text/logo */
+      font-family: 'Roboto', sans-serif;
+    }
+    .loading-container {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: 100%;
+      text-align: center;
+    }
+    .loading-logo {
+      width: 150px;
+      height: auto;
+      filter: invert(1) hue-rotate(180deg); /* Make logo visible on dark background */
+    }
+  </style>
+</head>
+<body>
+  <div class="loading-container">
+    <img src="logo.png" alt="Rustayomi Logo" class="loading-logo">
+  </div>
+</body>
+</html>

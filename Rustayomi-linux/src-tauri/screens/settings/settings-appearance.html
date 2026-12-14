@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rustayomi - Settings > Appearance</title>
+  <link rel="stylesheet" href="/tauri/css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top App Bar -->
+    <header class="top-nav">
+      <button class="btn btn-secondary" id="backBtn" style="width: 40px; padding: 4px;">←</button>
+      <div class="title">Appearance</div>
+      <div style="width: 40px;"></div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content" id="mainContent">
+      <div class="card" style="padding: 24px;">
+        <h2 style="font-size: 20px; margin-bottom: 16px;">Theme</h2>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Select theme:</div>
+          <div style="display: flex; gap: 16px;">
+            <label style="display: flex; align-items: center; gap: 8px;">
+              <input type="radio" name="theme" value="light" class="theme-radio">
+              Light
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px;">
+              <input type="radio" name="theme" value="dark" checked class="theme-radio">
+              Dark
+            </label>
+            <label style="display: flex; align-items: center; gap: 8px;">
+              <input type="radio" name="theme" value="system" class="theme-radio">
+              System
+            </label>
+          </div>
+        </div>
+
+        <hr style="margin: 24px 0; border: none; border-top: 1px solid var(--md-sys-color-surface-variant);">
+
+        <h2 style="font-size: 20px; margin-bottom: 16px;">Colors</h2>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Primary color:</div>
+          <input type="color" id="primaryColor" value="#626262" style="width: 80px;">
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Accent color:</div>
+          <input type="color" id="accentColor" value="#03dac6" style="width: 80px;">
+        </div>
+
+        <hr style="margin: 24px 0; border: none; border-top: 1px solid var(--md-sys-color-surface-variant);">
+
+        <h2 style="font-size: 20px; margin-bottom: 16px;">Font Size</h2>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Base font size (px):</div>
+          <input type="number" id="fontSize" value="16" min="12" max="24" style="width: 80px;">
+        </div>
+
+        <hr style="margin: 24px 0; border: none; border-top: 1px solid var(--md-sys-color-surface-variant);">
+
+        <h2 style="font-size: 20px; margin-bottom: 16px;">Gestures</h2>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Enable swipe gestures:</div>
+          <label style="display: flex; align-items: center; gap: 8px;">
+            <input type="checkbox" id="gesturesEnabled" checked>
+            Enabled
+          </label>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Swipe action:</div>
+          <select id="swipeAction" style="padding: 8px 12px; background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); border: 1px solid var(--md-sys-color-surface); border-radius: 4px; cursor: pointer;">
+            <option value="navigate">Navigate back</option>
+            <option value="refresh">Refresh</option>
+            <option value="none">None</option>
+          </select>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module">
+    import { invoke } from '@tauri/api/tauri';
+
+    // API response types
+    export type ApiResponse<T> = {
+      success: boolean;
+      data?: T;
+      error?: string;
+    };
+
+    // Appearance settings shape matching the Rust backend
+    export type AppearanceSettings = {
+      theme: 'light' | 'dark' | 'system';
+      primaryColor: string;
+      accentColor: string;
+      fontSize: number;
+      gesturesEnabled: boolean;
+      swipeAction: 'navigate' | 'refresh' | 'none';
+    };
+
+    // Initialize on DOMContentLoaded
+    document.addEventListener('DOMContentLoaded', async () => {
+      try {
+        // Load current appearance settings from Rust backend
+        const response = await invoke<ApiResponse<AppearanceSettings>>('get_appearance_settings');
+        console.log('Appearance settings loaded:', response);
+
+        if (response.success && response.data) {
+          applySettings(response.data);
+        } else {
+          showError('Failed to load settings');
+        }
+      } catch (error) {
+        console.error('Failed to load appearance settings:', error);
+        showError('Failed to load settings');
+      }
+
+      // Setup event listeners
+      setupEventListeners();
+    });
+
+    // Apply settings to UI
+    function applySettings(settings: AppearanceSettings) {
+      // Set theme radio buttons
+      document.querySelectorAll('.theme-radio').forEach(radio => {
+        (radio as HTMLInputElement).checked = radio.value === settings.theme;
+      });
+
+      // Set color inputs
+      (document.getElementById('primaryColor') as HTMLInputElement).value = settings.primaryColor;
+      (document.getElementById('accentColor') as HTMLInputElement).value = settings.accentColor;
+
+      // Set font size
+      (document.getElementById('fontSize') as HTMLInputElement).value = String(settings.fontSize);
+
+      // Set gesture toggle
+      (document.getElementById('gesturesEnabled') as HTMLInputElement).checked = settings.gesturesEnabled;
+
+      // Set swipe action
+      (document.getElementById('swipeAction') as HTMLSelectElement).value = settings.swipeAction;
+    }
+
+    // Collect current UI state into a typed settings object
+    function collectSettings(): AppearanceSettings {
+      const themeRadio = document.querySelector('input[name="theme"]:checked') as HTMLInputElement;
+      return {
+        theme: (themeRadio?.value || 'dark') as AppearanceSettings['theme'],
+        primaryColor: (document.getElementById('primaryColor') as HTMLInputElement).value,
+        accentColor: (document.getElementById('accentColor') as HTMLInputElement).value,
+        fontSize: parseInt((document.getElementById('fontSize') as HTMLInputElement).value, 10),
+        gesturesEnabled: (document.getElementById('gesturesEnabled') as HTMLInputElement).checked,
+        swipeAction: (document.getElementById('swipeAction') as HTMLSelectElement).value as AppearanceSettings['swipeAction']
+      };
+    }
+
+    // Setup event listeners
+    function setupEventListeners() {
+      // Back button
+      const backBtn = document.getElementById('backBtn');
+      backBtn.addEventListener('click', () => {
+        console.log('Back to home');
+      });
+
+      // Save settings when form changes
+      async function saveSettings() {
+        const settings = collectSettings();
+
+        try {
+          const response = await invoke<ApiResponse<void>>('save_appearance_settings', { settings });
+          if (response.success) {
+            console.log('Appearance settings saved');
+          } else {
+            showError('Failed to save settings');
+          }
+        } catch (error) {
+          console.error('Failed to save settings:', error);
+          showError('Failed to save settings');
+        }
+      }
+
+      // Save on input change
+      const inputIds = [
+        'primaryColor',
+        'accentColor',
+        'fontSize',
+        'gesturesEnabled',
+        'swipeAction'
+      ];
+
+      inputIds.forEach(id => {
+        const input = document.getElementById(id);
+        input.addEventListener('change', saveSettings);
+      });
+
+      // Theme radio buttons
+      document.querySelectorAll('.theme-radio').forEach(radio => {
+        radio.addEventListener('change', saveSettings);
+      });
+
+      // Save all settings on page unload
+      window.addEventListener('beforeunload', saveSettings);
+    }
+
+    // Show error message
+    function showError(message: string) {
+      const mainContent = document.getElementById('mainContent');
+      mainContent.innerHTML = `<div class="card" style="padding: 24px; text-align: center;">
+        <div style="font-size: 48px; margin-bottom: 16px;">⚠️</div>
+        <h3>Error</h3>
+        <p>${message}</p>
+      </div>`;
+    }
+  </script>
+</body>
+</html>

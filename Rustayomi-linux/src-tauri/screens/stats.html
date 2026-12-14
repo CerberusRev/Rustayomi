@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rustayomi - Statistics</title>
+  <link rel="stylesheet" href="/tauri/css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top App Bar -->
+    <header class="top-nav">
+      <div class="title">Statistics</div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+      <!-- Summary Stat Cards -->
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 16px; margin-bottom: 24px;">
+        <div class="card" style="background-color: var(--md-sys-color-surface); border-radius: 4px; padding: 16px;">
+          <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 8px;">Total Manga</div>
+          <div style="font-size: 24px; color: var(--md-sys-color-on-surface);" id="totalManga">0</div>
+        </div>
+        <div class="card" style="background-color: var(--md-sys-color-surface); border-radius: 4px; padding: 16px;">
+          <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 8px;">Chapters Read</div>
+          <div style="font-size: 24px; color: var(--md-sys-color-on-surface);" id="chaptersRead">0</div>
+        </div>
+        <div class="card" style="background-color: var(--md-sys-color-surface); border-radius: 4px; padding: 16px;">
+          <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 8px;">Pages Read</div>
+          <div style="font-size: 24px; color: var(--md-sys-color-on-surface);" id="pagesRead">0</div>
+        </div>
+        <div class="card" style="background-color: var(--md-sys-color-surface); border-radius: 4px; padding: 16px;">
+          <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 8px;">Reading Time</div>
+          <div style="font-size: 24px; color: var(--md-sys-color-on-surface);" id="readingTime">0h</div>
+        </div>
+      </div>
+
+      <!-- Pages Read Per Day Bar Chart -->
+      <div class="card" style="margin-bottom: 24px;">
+        <div style="font-size: 14px; color: var(--md-sys-color-on-surface); margin-bottom: 12px;">Pages Read Per Day (Last 7 Days)</div>
+        <div style="display: flex; gap: 8px; align-items: flex-end; height: 120px;">
+          <!-- Bars rendered by script -->
+        </div>
+      </div>
+
+      <!-- Time Range Selector -->
+      <div class="card" style="margin-bottom: 24px;">
+        <div style="display: flex; gap: 8px; justify-content: flex-end; margin-bottom: 12px;">
+          <button class="btn btn-secondary" data-range="7d">7d</button>
+          <button class="btn btn-secondary" data-range="30d">30d</button>
+          <button class="btn btn-secondary" data-range="all" id="rangeAll">All</button>
+        </div>
+        <p style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">
+          Total across selected range
+        </p>
+      </div>
+
+      <!-- Top Manga Ranked List -->
+      <div class="card">
+        <div style="font-size: 14px; color: var(--md-sys-color-on-surface); margin-bottom: 12px;">Top Manga</div>
+        <div class="grid" style="gap: 8px; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));">
+          <!-- List items rendered by script -->
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module">
+    // Mock data
+    const mock7DaysData = [5, 3, 8, 2, 7, 1, 4]; // Pages read per day (last 7 days)
+    const mockTopManga = [
+      { rank: 1, title: 'Golden Kamuy', pages: 125 },
+      { rank: 2, title: 'Attack on Titan', pages: 118 },
+      { rank: 3, title: 'Chainsaw Man', pages: 103 },
+      { rank: 4, title: 'Jujutsu Kaisen', pages: 97 },
+      { rank: 5, title: 'Fire Punch', pages: 89 },
+    ];
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Render bar chart - pure CSS bars
+      const chartContainer = document.querySelector('.main-content > .card:nth-child(3) .card-body');
+      if (chartContainer) {
+        const max = Math.max(...mock7DaysData);
+        const barsHtml = mock7DaysData.map((pages, index) => {
+          const heightPercent = (pages / max) * 100;
+          return `<div style="flex: 1; background: var(--md-sys-color-primary); border-radius: 4px 4px 0 0; height: ${heightPercent}%; min-height: 20px; min-width: 28px;"></div>`;
+        }).join('');
+        chartContainer.parentElement.innerHTML = `<div style="display: flex; gap: 8px; align-items: flex-end; height: 120px;">${barsHtml}</div>`;
+      }
+
+      // Render top manga list
+      const topMangaContainer = document.querySelector('.main-content > .card:last-child .grid');
+      if (topMangaContainer) {
+        const listHtml = mockTopManga.map(manga => `
+          <div class="list-item" style="padding: 8px 0; border-bottom: 1px solid var(--md-sys-color-surface-variant);">
+            <span style="width: 24px; font-weight: bold; color: var(--md-sys-color-on-surface-variant); font-size: 12px;">${ manga.rank }</span>
+            <div style="flex: 1; font-size: 14px; color: var(--md-sys-color-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">${ manga.title }</div>
+            <span style="color: var(--md-sys-color-on-surface-variant); font-size: 12px;">${ manga.pages } pages</span>
+          </div>
+        `).join('');
+        topMangaContainer.innerHTML = listHtml;
+      }
+
+      // Time range selector chip behavior
+      const rangeButtons = document.querySelectorAll('.btn[data-range]');
+      rangeButtons.forEach(btn => {
+        btn.addEventListener('click', () => {
+          rangeButtons.forEach(b => b.classList.remove('btn-secondary'));
+          btn.classList.add('btn-secondary');
+        });
+      });
+    });
+  </script>
+</body>
+</html>

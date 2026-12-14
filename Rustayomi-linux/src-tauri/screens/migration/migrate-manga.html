@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rustayomi - Migrate Manga</title>
+  <link rel="stylesheet" href="/tauri/css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top App Bar -->
+    <header class="top-nav">
+      <button class="btn btn-secondary" id="backBtn" style="width: 40px; padding: 4px;">←</button>
+      <div class="title">Migrate</div>
+      <button class="btn btn-secondary" id="skipBtn">Skip migration</button>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content" id="mainContent">
+      <!-- Source List -->
+      <section id="sourceList" class="source-list">
+        <div class="empty-state" id="emptyState">
+          <div style="font-size: 48px; margin-bottom: 16px;">📚</div>
+          <h3>No sources found</h3>
+          <p>Install extensions to enable migration.</p>
+        </div>
+        <div id="sourcesGrid" class="grid" style="display: none;"></div>
+      </section>
+
+      <!-- Selection Mode -->
+      <section id="selectionMode" class="selection-mode" style="display: none;">
+        <div class="selection-header">
+          <h3>Select manga to migrate</h3>
+          <span id="selectionCount">0 selected</span>
+        </div>
+        <div id="mangaList" class="list"></div>
+        <div class="bottom-bar">
+          <button class="btn btn-primary" id="migrateBtn" disabled>Migrate 0 selected</button>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module">
+    import { invoke } from '@tauri/api/tauri';
+
+    // Mock data fallback when __TAURI__ is undefined
+    const MOCK_SOURCES = [
+      { id: 1, name: 'MangaDex', lang: 'en', mangaCount: 45 },
+      { id: 2, name: 'AniManga', lang: 'ja', mangaCount: 12 },
+      { id: 3, name: 'Webtoon', lang: 'en', mangaCount: 8 },
+    ];
+
+    const MOCK_MANGAS = [
+      { id: 1, title: 'One Piece', authors: ['Eiichiro Oda'], status: 'Ongoing', sourceId: 1 },
+      { id: 2, title: 'Naruto', authors: ['Masashi Kishimoto'], status: 'Completed', sourceId: 1 },
+      { id: 3, title: 'Attack on Titan', authors: ['Hajime Isayama'], status: 'Completed', sourceId: 2 },
+      { id: 4, title: 'Death Note', authors: ['Tsugumi Ohba'], status: 'Completed', sourceId: 2 },
+      { id: 5, title: 'Solo Leveling', authors: ['Chugong'], status: 'Ongoing', sourceId: 3 },
+    ];
+
+    // State
+    let selectedMangas = new Set<number>();
+    let currentSource = null;
+
+    // Initialize on DOMContentLoaded
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Check if Tauri API is available
+      const tauriAvailable = typeof window.__TAURI__ !== 'undefined';
+
+      if (tauriAvailable) {
+        try {
+          // Load sources from Rust backend
+          const sources = await invoke('list_sources');
+          renderSources(sources.data || []);
+          console.log('Sources loaded from backend');
+        } catch (error) {
+          console.error('Failed to load sources:', error);
+          renderSources(MOCK_SOURCES);
+        }
+      } else {
+        renderSources(MOCK_SOURCES);
+      }
+
+      // Setup event listeners
+      setupEventListeners();
+    });
+
+    // Render source cards
+    function renderSources(sources) {
+      const sourcesGrid = document.getElementById('sourcesGrid');
+      const emptyState = document.getElementById('emptyState');
+      const selectionMode = document.getElementById('selectionMode');
+      const sourceList = document.getElementById('sourceList');
+
+      if (sources.length === 0) {
+        sourcesGrid.style.display = 'none';
+        emptyState.style.display = 'block';
+        selectionMode.style.display = 'none';
+        sourceList.style.display = 'none';
+        return;
+      }
+
+      sourcesGrid.style.display = 'grid';
+      emptyState.style.display = 'none';
+      selectionMode.style.display = 'none';
+      sourceList.style.display = 'block';
+
+      sourcesGrid.innerHTML = sources.map(source => `
+        <div class="card source-card" data-source-id="${source.id}" style="padding: 16px; margin: 8px 0;">
+          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px;">
+            <div style="font-size: 14px; color: var(--md-sys-color-on-surface);">${source.name}</div>
+            <span class="badge" style="background-color: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary); font-size: 11px;">${source.lang}</span>
+          </div>
+          <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">Manga: ${source.mangaCount}</div>
+        </div>
+      `).join('');
+
+      // Add click handlers for source cards
+      document.querySelectorAll('.source-card').forEach(card => {
+        card.addEventListener('click', () => {
+          const sourceId = parseInt(card.dataset.sourceId);
+          selectSource(sourceId);
+        });
+      });
+    }
+
+    // Select source and show manga list
+    function selectSource(sourceId) {
+      currentSource = sourceId;
+
+      // Update UI - highlight selected source
+      document.querySelectorAll('.source-card').forEach(card => {
+        const id = parseInt(card.dataset.sourceId);
+        card.style.backgroundColor = id === sourceId ? 'var(--md-sys-color-primary)' : 'var(--md-sys-color-surface)';
+        card.style.color = id === sourceId ? 'white' : 'var(--md-sys-color-on-surface)';
+      });
+
+      // Show selection mode
+      const sourceList = document.getElementById('sourceList');
+      const selectionMode = document.getElementById('selectionMode');
+      sourceList.style.display = 'none';
+      selectionMode.style.display = 'block';
+
+      // Render manga from selected source
+      renderMangaList(MOCK_MANGAS.filter(m => m.sourceId === sourceId));
+    }
+
+    // Render manga list with checkboxes
+    function renderMangaList(mangas) {
+      const mangaList = document.getElementById('mangaList');
+      const migrateBtn = document.getElementById('migrateBtn');
+
+      mangaList.innerHTML = mangas.map(manga => {
+        const isSelected = selectedMangas.has(manga.id);
+        return `
+          <div class="list-item" style="padding: 12px 0; border-bottom: 1px solid var(--md-sys-color-surface-variant);">
+            <input type="checkbox" class="manga-checkbox" data-manga-id="${manga.id}" ${isSelected ? 'checked' : ''} style="margin-right: 8px; transform: scale(1.2);">
+            <div style="flex: 1; min-width: 0;">
+              <div style="font-size: 14px; color: var(--md-sys-color-on-surface); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 200px;">${manga.title}</div>
+              <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant); margin-top: 2px;">${manga.authors ? manga.authors.join(', ') : ''}</div>
+            </div>
+            <span class="badge" style="background-color: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary); margin-left: 8px;">${manga.status}</span>
+          </div>
+        `;
+      }).join('');
+
+      // Update checkbox listeners
+      document.querySelectorAll('.manga-checkbox').forEach(cb => {
+        cb.addEventListener('change', (e) => {
+          const mangaId = parseInt(e.target.dataset.mangaId);
+          if (e.target.checked) {
+            selectedMangas.add(mangaId);
+          } else {
+            selectedMangas.delete(mangaId);
+          }
+          updateSelectionCount();
+        });
+      });
+
+      updateSelectionCount();
+    }
+
+    // Update selection count in UI
+    function updateSelectionCount() {
+      const count = selectedMangas.size;
+      const countEl = document.getElementById('selectionCount');
+      const migrateBtn = document.getElementById('migrateBtn');
+
+      countEl.textContent = `${count} selected`;
+      migrateBtn.disabled = count === 0;
+      migrateBtn.textContent = `Migrate ${count} selected`;
+    }
+
+    // Migrate selected mangas
+    async function migrateSelected() {
+      if (selectedMangas.size === 0) return;
+
+      // TODO: Invoke actual migration API
+      console.log('Migrating selected mangas:', Array.from(selectedMangas));
+      alert(`Migrating ${selectedMangas.size} manga(s)...`);
+
+      // Reset selection
+      selectedMangas.clear();
+      updateSelectionCount();
+      document.getElementById('selectionMode').style.display = 'none';
+      document.getElementById('sourceList').style.display = 'block';
+    }
+
+    // Setup event listeners
+    function setupEventListeners() {
+      // Back button
+      const backBtn = document.getElementById('backBtn');
+      backBtn.addEventListener('click', () => {
+        window.history.back();
+      });
+
+      // Skip migration button
+      const skipBtn = document.getElementById('skipBtn');
+      skipBtn.addEventListener('click', () => {
+        window.history.back();
+      });
+
+      // Migrate button
+      const migrateBtn = document.getElementById('migrateBtn');
+      migrateBtn.addEventListener('click', migrateSelected);
+
+      // Enter key on search could trigger something, but we don't have search in this screen
+    }
+  </script>
+</body>
+</html>

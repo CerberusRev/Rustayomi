@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Recommendations</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Recommendations</div>
+      <div class="search">
+        <input type="text" placeholder="Search...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Recommendations</h2>
+
+      <!-- Recommendation sources -->
+      <div class="settings-row">
+        <span class="label">Source</span>
+        <select class="settings-select">
+          <option value="mal">MAL</option>
+          <option value="anilist">AniList</option>
+          <option value="neko">Neko</option>
+        </select>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Filter by Genre</span>
+        <select class="settings-select">
+          <option value="">All Genres</option>
+          <option value="action">Action</option>
+          <option value="comedy">Comedy</option>
+          <option value="drama">Drama</option>
+          <option value="fantasy">Fantasy</option>
+        </select>
+      </div>
+
+      <div class="grid" id="recommendationsList">
+        <!-- Recommendations would be loaded here -->
+        <div class="card">
+          <span class="title">Manga Recommendation</span>
+          <span class="status">ongoing</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize recommendations
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call recommendations from Rust backend
+      console.log('Recommendations would load from Rust backend');
+    });
+  </script>
+</body>
+</html>

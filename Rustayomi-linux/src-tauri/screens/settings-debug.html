@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Settings Debug</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Debug</div>
+      <div class="search">
+        <input type="text" placeholder="Search...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Developer Options</h2>
+
+      <div class="settings-row">
+        <span class="label">Enable Debug Mode</span>
+        <label class="settings-switch">
+          <input type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Log Level</span>
+        <select class="settings-select">
+          <option value="error">Error Only</option>
+          <option value="warn">Warnings</option>
+          <option value="info" selected>Info</option>
+          <option value="debug">Debug</option>
+        </select>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Tracing</span>
+        <label class="settings-switch">
+          <input type="checkbox" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-divider"></div>
+
+      <h3>Memory Stats</h3>
+      <div class="settings-row">
+        <span class="label">Heap Used</span>
+        <input type="number" class="settings-input" value "0" min="0" disabled>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Active Sources</span>
+        <input type="number" class="settings-input" value "0" min="0" disabled>
+      </div>
+
+      <button class="btn" onclick="collectLogs()">Collect Logs</button>
+    </main>
+  </div>
+
+  <script>
+    async function collectLogs() {
+      // TODO: Connect to Rust backend debug info
+      alert('Logs would be collected from Rust backend');
+    }
+  </script>
+</body>
+</html>

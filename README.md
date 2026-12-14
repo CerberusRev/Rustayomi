@@ -1,0 +1,99 @@
+# Rustayomi
+
+<p align="center">
+  <img src="Rustayomi-linux/src-tauri/assets/logo.png" alt="Rustayomi Logo" width="160" height="160">
+</p>
+
+<p align="center">
+  <b>A local-first, blazing-fast Rust and Tauri rewrite of TachiyomiSY / Mihon manga reader.</b>
+</p>
+
+<p align="center">
+  <a href="#features">Features</a> •
+  <a href="#architecture">Architecture</a> •
+  <a href="#getting-started">Getting Started</a> •
+  <a href="#license">License</a>
+</p>
+
+---
+
+## Overview
+
+**Rustayomi** is a modern, cross-platform manga reader designed for performance, privacy, and local-first reliability. Built on a shared Rust core library (`rustayomi-core`) powering native Tauri 2 desktop apps and mobile ports, it brings the advanced features of TachiyomiSY and Mihon to a high-performance, memory-efficient stack.
+
+---
+
+## Features
+
+- **Blazing-Fast Core (`rustayomi-core`)**: Shared Rust library handling domain models, SQLite repositories, extensions, updates, and backup management.
+- **Local-First & Private**: All library data, reading progress, and backups stay 100% on your device, with no mandatory cloud accounts.
+- **Google Drive Cloud Sync & Backups**: Automated and manual local gzip backups with seamless one-click Google Drive upload, retention policy (keeping the last $N$ backups), and loopback OAuth flow.
+- **Advanced Reading Modes**:
+  - Continuous auto-scroll with adjustable speed and start delay.
+  - Per-chapter full refresh during reading.
+  - Reader settings (single, continuous, webtoon) with custom margins and gaps.
+- **Batch & Smart Migration**: Migrate entire categories or batches of manga between sources with preserved reading progress and bookmarks.
+- **Smart Recommendations**: Integrated client support for MAL, AniList, and Neko recommendations.
+- **Download Continuity**: Resumable chunk-based downloads (1MiB chunks) that survive app closures and network drops.
+- **Timed & Batch Updates**: Two-phase library update scheduler with backoff delay and notification tracking.
+- **Material Design 3 Dark Theme**: Sleek, distraction-free UI inspired by modern design standards.
+
+---
+
+## Project Structure
+
+```
+Rustayomi-repo/
+├── Rustayomi-linux/
+│   ├── rustayomi-core/     # Shared Rust core library, domain models, SQLite repos, sync engine
+│   └── src-tauri/          # Tauri 2 desktop shell, MD3 HTML/JS UI, system tray, IPC commands
+├── Rustayomi-windows/      # (Planned) Windows port
+└── Rustayomi-android/      # (Planned) Android port
+```
+
+---
+
+## Architecture
+
+Rustayomi separates business logic from platform presentation:
+1. **`rustayomi-core`**: Pure Rust domain logic, `sqlx` SQLite data layer, backup serialization (protobuf-compatible gzip), Google Drive v3 REST API client, loopback OAuth server, and schedulers.
+2. **`src-tauri`**: Tauri 2 desktop window shell bridging the frontend HTML/CSS/JS SPA to `rustayomi-core` via type-safe `#[tauri::command]` IPC handlers.
+
+---
+
+## Getting Started
+
+### Prerequisites
+
+- [Rust](https://rustup.rs/) (edition 2021)
+- [Node.js](https://nodejs.org/) & npm (for Tauri CLI)
+- Tauri 2 system dependencies (on Linux: `webkit2gtk4.1-devel`, `gtk3-devel`, `libsoup3-devel`)
+
+### Building for Linux (Desktop)
+
+```bash
+cd Rustayomi-repo/Rustayomi-linux
+
+# Build core library tests
+cargo test --manifest-path rustayomi-core/Cargo.toml
+
+# Build Tauri desktop app (release bundles: AppImage, Deb, RPM, Pacman)
+cargo tauri build --manifest-path src-tauri/Cargo.toml
+
+# Run in development mode
+cargo tauri dev --manifest-path src-tauri/Cargo.toml
+```
+
+---
+
+## Acknowledgments & Inspiration
+
+Inspired by the incredible work of the open-source manga reading community:
+- **Tachiyomi** / **TachiyomiSY** / **Mihon** — For pioneering modern mobile manga reading architecture and extension contracts.
+- **Suwayomi** — For exploring desktop/server bridges for Tachiyomi extensions.
+
+---
+
+## License
+
+This project is licensed under the **Apache License 2.0**. See the [LICENSE](LICENSE) file for details.

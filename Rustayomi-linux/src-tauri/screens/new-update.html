@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>New Update</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">New Update</div>
+      <div class="search">
+        <input type="text" placeholder="Search...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">New Update</h2>
+
+      <!-- Changelog -->
+      <div class="card">
+        <div class="title">Changelog</div>
+        <div class="info-row">Version 1.2.0 is now available!</div>
+        <div class="info-row">Release date: December 2026</div>
+        <p>New features and bug fixes are included in this update.</p>
+      </div>
+
+      <!-- Release notes -->
+      <div class="settings-row">
+        <span class="label">What's New</span>
+        <textarea class="settings-input" rows="3" placeholder="View release notes..."></textarea>
+      </div>
+
+      <button class="btn" onclick="checkForUpdate()">Check for Update</button>
+    </main>
+  </div>
+
+  <script>
+    async function checkForUpdate() {
+      // TODO: Connect to Rust backend new_update command
+      alert('Would check for updates from Rust backend');
+    }
+  </script>
+</body>
+</html>

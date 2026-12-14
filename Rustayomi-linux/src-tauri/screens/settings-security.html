@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Security Settings</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Security</div>
+      <div class="search">
+        <input type="text" placeholder="Search...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Security Settings</h2>
+
+      <!-- Screen lock -->
+      <div class="settings-section-title">Screen Lock</h2>
+
+      <div class="settings-row">
+        <span class="label">Lock After Reading</span>
+        <label class="settings-switch">
+          <input type="checkbox" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Timeout (minutes)</span>
+        <input type="number" class="settings-input" value "15" min "1" max "60">
+      </div>
+
+      <!-- Biometric -->
+      <div class="settings-section-title">Biometric Authentication</h2>
+
+      <div class="settings-row">
+        <span class="label">Fingerprint Unlock</span>
+        <label class="settings-switch">
+          <input type="checkbox" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Face Unlock</span>
+        <label class="settings-switch">
+          <input type="checkbox">
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <!-- Database encryption -->
+      <div class="settings-section-title">Database Encryption</h2>
+
+      <div class="settings-row">
+        <span class="label">Encrypt Database</span>
+        <label class="settings-switch">
+          <input type="checkbox" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Encryption Password</span>
+        <input type="password" class="settings-input" placeholder "Enter password">
+      </div>
+
+      <!-- Save button -->
+      <div class="settings-row">
+        <button class="btn-primary" onclick="saveSecurity()">Save</button>
+      </div>
+
+      <div class="settings-status" id="securityStatus"></div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize security settings
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call get_security_settings or similar from Rust backend
+      console.log('Security settings would load from Rust backend');
+    });
+
+    async function saveSecurity() {
+      // TODO: Connect to Rust backend save_security_settings command
+      alert('Would save security settings to Rust backend');
+    }
+  </script>
+</body>
+</html>

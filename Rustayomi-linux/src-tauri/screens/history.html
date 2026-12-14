@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reading History</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">History</div>
+      <div class="search">
+        <input type="text" placeholder="Search...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Reading History</h2>
+
+      <!-- History list -->
+      <div class="grid" id="historyList">
+        <!-- History entries would be loaded here -->
+        <div class="card">
+          <span class="title">Manga Title</span>
+          <span class="date">2 days ago</span>
+        </div>
+      </div>
+
+      <!-- No history message -->
+      <div class="card hidden" id="noHistory">
+        <div class="title">No History</div>
+        <p>Start reading manga to see your reading history here.</p>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize history list
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call history from Rust backend
+      console.log('Reading history would load from Rust backend');
+    });
+  </script>
+</body>
+</html>

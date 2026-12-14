@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Migration Config</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Migration Config</div>
+      <div class="search">
+        <input type="text" placeholder="Search...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Migration Config</h2>
+
+      <div class="settings-row">
+        <span class="label">Batch Size</span>
+        <input type="number" class="settings-input" value "50" min="1" max="500">
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Timeout (seconds)</span>
+        <input type="number" class="settings-input" value "300" min="1" max="86400">
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Migration Rules</span>
+        <textarea class="settings-input" rows="3" placeholder="Enter migration rules..."></textarea>
+      </div>
+    </main>
+  </div>
+</body>
+</html>

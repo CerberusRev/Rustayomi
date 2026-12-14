@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Extension Details</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Extension Details</div>
+      <div class="search">
+        <input type="text" placeholder="Search extensions...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Extension Details</h2>
+
+      <!-- Extension info card -->
+      <div class="card">
+        <div class="title" id="extensionName">Extension Name</div>
+        <div class="status" id="extensionStatus">Status: --</div>
+        <div class="info-row">Version: <span id="extensionVersion">--</span></div>
+        <div class="info-row">Author: <span id="extensionAuthor">--</span></div>
+        <div class="info-row">Source: <span id="extensionSource">--</span></div>
+        <div class="info-row">Last Updated: <span id="extensionLastUpdated">--</span></div>
+      </div>
+
+      <!-- Permissions -->
+      <div class="settings-section-title">Permissions</h2>
+      <div class="grid" id="permissionsList">
+        <!-- Permission items would be listed here -->
+      </div>
+
+      <!-- Actions -->
+      <div class="settings-row">
+        <button class="btn-primary" onclick="updateExtension()">Update</button>
+        <button class="btn-secondary" onclick="uninstallExtension()">Uninstall</button>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize extension details
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call get_extension_details from Rust backend
+      console.log('Extension details would load from Rust backend');
+    });
+
+    async function updateExtension() {
+      alert('Update extension - would connect to Rust backend');
+    }
+
+    async function uninstallExtension() {
+      alert('Uninstall extension - would connect to Rust backend');
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Manga Notes</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Manga Notes</div>
+      <div class="search">
+        <input type="text" placeholder="Search manga...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Manga Notes</h2>
+
+      <!-- Note per manga -->
+      <div class="settings-section-title">Manga Notes</h2>
+
+      <!-- Manga selection -->
+      <div class="settings-row">
+        <span class="label">Manga</span>
+        <select class="settings-select">
+          <option value="">Select manga...</option>
+          <!-- Options populated from backend -->
+        </select>
+      </div>
+
+      <!-- Note text area -->
+      <div class="settings-row">
+        <span class="label">Notes</span>
+        <textarea class="settings-input" rows="3" placeholder "Add your notes about this manga..."></textarea>
+      </div>
+
+      <!-- Save button -->
+      <div class="settings-row">
+        <button class="btn-primary" onclick="saveMangaNote()">Save</button>
+      </div>
+
+      <div class="settings-status" id="mangaNoteStatus"></div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize manga notes
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call get_manga_notes or similar from Rust backend
+      console.log('Manga notes would load from Rust backend');
+    });
+
+    async function saveMangaNote() {
+      // TODO: Connect to Rust backend save_manga_note command
+      alert('Would save manga note to Rust backend');
+    }
+  </script>
+</body>
+</html>

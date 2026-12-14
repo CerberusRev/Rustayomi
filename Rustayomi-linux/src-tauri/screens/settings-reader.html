@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Reader Settings</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Reader</div>
+      <div class="search">
+        <input type="text" placeholder="Search...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Reader Settings</h2>
+
+      <!-- Reading mode -->
+      <div class="settings-row">
+        <span class="label">Reading Mode</span>
+        <select class="settings-select">
+          <option value="single" selected>Single Page</option>
+          <option value="continuous">Continuous Scroll</option>
+          <option value="webtoon">Webtoon</option>
+        </select>
+      </div>
+
+      <!-- Reading direction -->
+      <div class="settings-row">
+        <span class="label">Reading Direction</span>
+        <select class="settings-select">
+          <option value="ltr" selected>Left-to-Right</option>
+          <option value="rtl">Right-to-Left</option>
+        </select>
+      </div>
+
+      <!-- Auto-scroll -->
+      <div class="settings-row">
+        <span class="label">Auto-Scroll Enabled</span>
+        <label class="settings-switch">
+          <input type="checkbox" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-row" id="autoScrollSettings" style="display: none;">
+        <span class="label">Speed (px/s)</span>
+        <input type="number" class="settings-input" value "60" min="10" max="300">
+        <span class="label">Start Delay (ms)</span>
+        <input type="number" class="settings-input" value "2000" min="0" max="10000">
+      </div>
+
+      <!-- Webtoon settings -->
+      <div class="settings-row" id="webtoonSettings" style="display: none;">
+        <span class="label">Side Padding (px)</span>
+        <input type="number" class="settings-input" value "0" min="0" max="100">
+        <span class="label">Page Gap (px)</span>
+        <input type="number" class="settings-input" value "0" min="0" max="100">
+      </div>
+    </main>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      const modeSelect = document.querySelector('select[value="single"], select[value="continuous"], select[value="webtoon"]');
+      const autoScrollDiv = document.getElementById('autoScrollSettings');
+      const webtoonDiv = document.getElementById('webtoonSettings');
+
+      // This would be connected to the actual settings change handler
+      // modeSelect.addEventListener('change', () => { ... });
+    });
+  </script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Migrate Search</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Migrate Search</div>
+      <div class="search">
+        <input type="text" placeholder="Search manga...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Migrate Search</h2>
+
+      <div class="settings-row">
+        <span class="label">Search Query</span>
+        <input type="text" class="settings-input" placeholder="Enter manga title...">
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Filter by Author</span>
+        <input type="text" class="settings-input" placeholder="Author name...">
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Filter by Source</span>
+        <select class="settings-select">
+          <option value="">All Sources</option>
+          <!-- Options would be populated from Rust backend -->
+        </select>
+      </div>
+
+      <button class="btn" onclick="performSearch()">Search</button>
+    </main>
+  </div>
+
+  <script>
+    async function performSearch() {
+      // TODO: Connect to Rust backend search_source_mangas command
+      alert('Search would call search_source_mangas Rust command');
+    }
+  </script>
+</body>
+</html>

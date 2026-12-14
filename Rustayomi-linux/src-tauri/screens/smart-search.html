@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Smart Search</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Smart Search</div>
+      <div class="search">
+        <input type="text" id="smartSearchInput" placeholder "Enter search query...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Smart Search</h2>
+
+      <!-- Query builder -->
+      <div class="settings-section-title">Query Builder</h2>
+
+      <div class="settings-row">
+        <span class="label">Search Query</span>
+        <input type="text" class="settings-input" id="queryInput" placeholder "Manga title or keywords...">
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Extension Filter</span>
+        <select class="settings-select" id="extensionFilter">
+          <option value="">All Extensions</option>
+          <option value="mihon">Mihon</option>
+          <option value="tachiyomisy">TachiyomiSY</option>
+        </select>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Rating Filter</span>
+        <select class="settings-select">
+          <option value="">None</option>
+          <option value="safe">Safe</option>
+          <option value="mature">Mature</option>
+          <option value="explicit">Explicit</option>
+        </select>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Category Filter</span>
+        <select class="settings-select">
+          <option value="">All Categories</option>
+          <option value="action">Action</option>
+          <option value="comedy">Comedy</option>
+          <option value="drama">Drama</option>
+          <option value="fantasy">Fantasy</option>
+        </select>
+      </div>
+
+      <!-- Save button -->
+      <div class="settings-row">
+        <button class="btn-primary" onclick="performSmartSearch()">Search</button>
+      </div>
+
+      <div class="settings-status" id="smartSearchStatus"></div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize smart search
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call smart_search from Rust backend
+      console.log('Smart search would initialize from Rust backend');
+    });
+
+    async function performSmartSearch() {
+      const query = document.getElementById('queryInput').value;
+      const extension = document.getElementById('extensionFilter').value;
+      const rating = document.querySelector('select[value="safe"], select[value="mature"], select[value="explicit"]').value;
+      // TODO: Connect to Rust backend smart_search command
+      alert(`Would perform smart search: ${query} from ${extension}, rating: ${rating}`);
+    }
+  </script>
+</body>
+</html>

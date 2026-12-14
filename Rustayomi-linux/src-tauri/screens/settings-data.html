@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Data &amp; Sync Settings</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Data &amp; Sync</div>
+      <div class="search">
+        <input type="text" placeholder="Search...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Data &amp; Sync Settings</h2>
+
+      <!-- Backup section -->
+      <div class="settings-section-title" style="margin-top: 24px;">Backup</div>
+
+      <div class="settings-row">
+        <span class="label">Include Manga</span>
+        <label class="settings-switch">
+          <input type="checkbox" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <button class="btn" onclick="createBackup()">Create Backup</button>
+      <button class="btn-secondary" onclick="pickBackupFile()">Restore Backup</button>
+
+      <div class="settings-status" id="backupStatus"></div>
+
+      <!-- Sync section -->
+      <div class="settings-section-title" style="margin-top: 24px;">Sync</div>
+
+      <div class="settings-row">
+        <span class="label">Sync Enabled</span>
+        <label class="settings-switch">
+          <input type="checkbox" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Sync Server URL</span>
+        <input type="text" class="settings-input" value="https://sync.example.com">
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Sync Interval (hours)</span>
+        <input type="number" class="settings-input" value "24" min="1" max="168">
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Conflict Resolution</span>
+        <select class="settings-select">
+          <option value="newest">Newest</option>
+          <option value="local">Local</option>
+          <option value="remote">Remote</option>
+        </select>
+      </div>
+
+      <button class="btn" onclick="syncNow()">Sync Now</button>
+      <div class="settings-status" id="syncStatus"></div>
+
+      <!-- Google Drive Backup section -->
+      <div class="settings-section-title" style="margin-top: 32px;">Google Drive Backup</div>
+
+      <div class="settings-row">
+        <span class="label">Google Drive Status</span>
+        <span class="settings-status" id="driveStatus">Checking...</span>
+      </div>
+
+      <button class="btn" id="btnDriveConnect" onclick="driveConnect()">Connect to Drive</button>
+      <button class="btn-secondary" id="btnDriveUpload" onclick="driveUpload()" disabled>Upload Backup Now</button>
+      <button class="btn-secondary" id="btnDriveList" onclick="driveList()" disabled>List Drive Backups</button>
+      <button class="btn-secondary" id="btnDriveDisconnect" onclick="driveDisconnect()" disabled>Disconnect</button>
+
+      <div class="settings-status" id="driveStatusMsg"></div>
+
+      <div id="driveBackupList" style="margin-top: 16px;"></div>
+    </main>
+  </div>
+
+  <script type="module" src="../assets/main.js"></script>
+  <script>
+    async function createBackup() {
+      try {
+        const response = await window.createBackup(true);
+        document.getElementById('backupStatus').textContent = `Backup created: ${response?.data?.path || 'unknown'}`;
+      } catch (error) {
+        document.getElementById('backupStatus').textContent = `Error: ${error}`;
+      }
+    }
+
+    async function pickBackupFile() {
+      try {
+        const response = await window.pickBackupFile();
+        document.getElementById('backupStatus').textContent = `Selected: ${response?.data?.path || 'unknown'}`;
+      } catch (error) {
+        document.getElementById('backupStatus').textContent = `Error: ${error}`;
+      }
+    }
+
+    async function restoreBackup(path) {
+      try {
+        const response = await window.restoreBackup(path);
+        document.getElementById('backupStatus').textContent = `Restored ${response?.data?.restored || 0} items`;
+      } catch (error) {
+        document.getElementById('backupStatus').textContent = `Error: ${error}`;
+      }
+    }
+
+    async function syncNow() {
+      try {
+        const response = await window.syncNow();
+        document.getElementById('syncStatus').textContent = `Synced: pushed ${response?.data?.pushed || 0}, pulled ${response?.data?.pulled || 0}`;
+      } catch (error) {
+        document.getElementById('syncStatus').textContent = `Error: ${error}`;
+      }
+    }
+  </script>
+  <script type="module">
+    async function refreshDriveStatus() {
+      try {
+        const response = await window.gdriveStatus();
+        const status = document.getElementById('driveStatus');
+        const connectBtn = document.getElementById('btnDriveConnect');
+        const uploadBtn = document.getElementById('btnDriveUpload');
+        const listBtn = document.getElementById('btnDriveList');
+        const disconnectBtn = document.getElementById('btnDriveDisconnect');
+        if (response.data?.connected) {
+          status.textContent = 'Connected';
+          connectBtn.disabled = true;
+          uploadBtn.disabled = false;
+          listBtn.disabled = false;
+          disconnectBtn.disabled = false;
+        } else {
+          status.textContent = response.data?.message || 'Not connected';
+          connectBtn.disabled = false;
+          uploadBtn.disabled = true;
+          listBtn.disabled = true;
+          disconnectBtn.disabled = true;
+        }
+      } catch (error) {
+        document.getElementById('driveStatus').textContent = `Error: ${error}`;
+      }
+    }
+
+    async function driveConnect() {
+      const msg = document.getElementById('driveStatusMsg');
+      msg.textContent = 'Connecting to Google Drive (browser will open)...';
+      try {
+        await window.gdriveConnect();
+        msg.textContent = 'Connected!';
+        await refreshDriveStatus();
+      } catch (error) {
+        msg.textContent = `Connection failed: ${error}`;
+      }
+    }
+
+    async function driveUpload() {
+      const msg = document.getElementById('driveStatusMsg');
+      msg.textContent = 'Creating backup and uploading...';
+      try {
+        const response = await window.gdriveUploadBackup(true);
+        if (response.data?.uploaded) {
+          msg.textContent = `Uploaded to Drive (file ${response.data?.gdrive_file_id}, ${response.data?.backup_bytes} bytes, pruned ${response.data?.pruned})`;
+          await loadDriveBackups();
+        } else {
+          msg.textContent = `Upload failed: ${response.data?.error || 'unknown'}`;
+        }
+      } catch (error) {
+        msg.textContent = `Error: ${error}`;
+      }
+    }
+
+    async function driveList() {
+      await loadDriveBackups();
+    }
+
+    async function driveDisconnect() {
+      const msg = document.getElementById('driveStatusMsg');
+      try {
+        await window.gdriveDisconnect();
+        msg.textContent = 'Disconnected.';
+        await refreshDriveStatus();
+      } catch (error) {
+        msg.textContent = `Disconnect failed: ${error}`;
+      }
+    }
+
+    async function loadDriveBackups() {
+      const container = document.getElementById('driveBackupList');
+      try {
+        const response = await window.gdriveListBackups();
+        const files = response.data || [];
+        if (files.length === 0) {
+          container.innerHTML = '<p style="font-size:0.9rem;color:#b0b0b0;">No backups on Drive yet.</p>';
+          return;
+        }
+        const rows = files.map(f => `
+          <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #333;padding:6px 0;font-size:0.9rem;">
+            <span>${f.name}</span>
+            <span style="color:#888;">${(f.size ?? 0) / 1024} KB</span>
+          </div>
+        `).join('');
+        container.innerHTML = `<strong>Drive backups:</strong><br>${rows}`;
+      } catch (error) {
+        container.innerHTML = `<p style="color:#cf6679;">Error loading backups: ${error}</p>`;
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      await refreshDriveStatus();
+    });
+  </script>
+</body>
+</html>

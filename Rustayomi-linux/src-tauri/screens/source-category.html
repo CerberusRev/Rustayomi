@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Source Categories</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Source Categories</div>
+      <div class="search">
+        <input type="text" placeholder "Filter categories...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Source Categories</h2>
+
+      <!-- Category selection -->
+      <div class="settings-section-title">Manage Categories</h2>
+
+      <div class="grid" id="categoriesGrid">
+        <!-- Category cards would be generated here -->
+        <div class="card">
+          <span class="title">Action</span>
+          <span class="status">3 manga</span>
+        </div>
+        <div class="card">
+          <span class="title">Comedy</span>
+          <span class="status">5 manga</span>
+        </div>
+        <div class="card">
+          <span class="title">Drama</span>
+          <span class="status">8 manga</span>
+        </div>
+      </div>
+
+      <!-- Add/Edit category -->
+      <div class="settings-row">
+        <span class="label">New Category</span>
+        <input type="text" class="settings-input" placeholder "Enter category name">
+      </div>
+
+      <!-- Save button -->
+      <div class="settings-row">
+        <button class="btn-primary" onclick="saveSourceCategory()">Save</button>
+      </div>
+
+      <div class="settings-status" id="sourceCategoryStatus"></div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize source categories
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call get_source_categories or similar from Rust backend
+      console.log('Source categories would load from Rust backend');
+    });
+
+    async function saveSourceCategory() {
+      // TODO: Connect to Rust backend save_source_category command
+      alert('Would save source category to Rust backend');
+    }
+  </script>
+</body>
+</html>

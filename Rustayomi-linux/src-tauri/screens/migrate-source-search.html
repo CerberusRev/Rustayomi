@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Migrate Source Search</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Migrate Source Search</div>
+      <div class="search">
+        <input type="text" placeholder "Search manga...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Migrate Source Search</h2>
+
+      <!-- Search query -->
+      <div class="settings-section-title">Search Query</h2>
+
+      <div class="settings-row">
+        <span class="label">Search Query</span>
+        <input type="text" class="settings-input" placeholder "Enter manga title or keywords...">
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Filter by Rating</span>
+        <select class="settings-select">
+          <option value="">None</option>
+          <option value="safe">Safe</option>
+          <option value="mature">Mature</option>
+          <option value="explicit">Explicit</option>
+        </select>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Filter by Source Type</span>
+        <select class="settings-select">
+          <option value="">All Types</option>
+          <option value="mihon">Mihon</option>
+          <option value="tachiyomisy">TachiyomiSY</option>
+          <option value="rss">RSS</option>
+          <option value="apk">APK</option>
+        </select>
+      </div>
+
+      <!-- Save button -->
+      <div class="settings-row">
+        <button class="btn-primary" onclick="performMigrationSearch()">Search</button>
+      </div>
+
+      <div class="settings-status" id="migrationSearchStatus"></div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize migrate source search
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call search_source_mangas from Rust backend
+      console.log('Migration source search would initialize from Rust backend');
+    });
+
+    async function performMigrationSearch() {
+      // TODO: Connect to Rust backend search_source_mangas command
+      const query = document.querySelector('input[type="text"]').value;
+      const rating = document.querySelector('select[value="safe"], select[value="mature"], select[value="explicit"]').value;
+      const sourceType = document.querySelector('select').value;
+      // TODO: Connect to Rust backend search_source_mangas command
+      alert(`Would perform migration source search: ${query}, rating: ${rating}, source type: ${sourceType}`);
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Extension Stores</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Extension Stores</div>
+      <div class="search">
+        <input type="text" placeholder="Search stores...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Extension Stores</h2>
+
+      <!-- Store list -->
+      <div class="grid" id="storesGrid">
+        <!-- Store cards would be generated here -->
+        <div class="card">
+          <span class="title">MAL (MyAnimeList)</span>
+          <span class="url">myanimelist.net</span>
+          <span class="status">Active</span>
+        </div>
+        <div class="card">
+          <span class="title">AniList</span>
+          <span class="url">anilist.co</span>
+          <span class="status">Active</span>
+        </div>
+        <div class="card">
+          <span class="title">Nekocon</span>
+          <span class="url">neko.sukebei.la</span>
+          <span class="status">NSFW</span>
+        </div>
+      </div>
+
+      <!-- Store configuration -->
+      <div class="settings-section-title">Store Configuration</h2>
+
+      <div class="settings-row">
+        <span class="label">Default Store</span>
+        <select class="settings-select">
+          <option value="mal">MAL</option>
+          <option value "anilist">AniList</option>
+          <option value="neko">Nekocon</option>
+        </select>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Signature Verification</span>
+        <label class="settings-switch">
+          <input type="checkbox" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="settings-row">
+        <span class="label">Auto-Discovery</span>
+        <label class="settings-switch">
+          <input type="checkbox" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <!-- Save button -->
+      <div class="settings-row">
+        <button class="btn-primary" onclick="saveExtensionStores()">Save</button>
+      </div>
+
+      <div class="settings-status" id="extensionStoresStatus"></div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize extension stores
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call get_extension_stores or similar from Rust backend
+      console.log('Extension stores would load from Rust backend');
+    });
+
+    async function saveExtensionStores() {
+      // TODO: Connect to Rust backend save_extension_stores command
+      alert('Would save extension stores to Rust backend');
+    }
+  </script>
+</body>
+</html>

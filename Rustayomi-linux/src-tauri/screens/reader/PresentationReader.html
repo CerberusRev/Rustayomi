@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Rustayomi - Reader</title>
+  <link rel="stylesheet" href="/tauri/css/style.css">
+  <style>
+    /* PresentationReader - Reader state machine (LTR/RTL) - Material Design 3 Dark Theme */
+    :root {
+      --md-sys-color-on-primary: #ffffff;
+      --md-sys-color-scrim: rgba(0, 0, 0, 0.6);
+    }
+
+    /* Reader fills the viewport; chrome is overlay-only for immersion */
+    body {
+      overflow: hidden;
+      background-color: #000000;
+      user-select: none;
+    }
+
+    #root {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      background-color: #000000;
+    }
+
+    /* Top app bar (auto-hiding chrome) */
+    .reader-top-bar {
+      position: fixed;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 30;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 8px 16px;
+      background-color: var(--md-sys-color-scrim);
+      color: var(--md-sys-color-on-surface);
+      transition: transform 0.2s ease, opacity 0.2s ease;
+    }
+
+    .reader-top-bar.hidden {
+      transform: translateY(-100%);
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .reader-top-bar .chapter-title {
+      flex: 1;
+      font-size: 16px;
+      font-weight: 500;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .reader-top-bar .manga-title {
+      font-size: 12px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    /* Reader area: the page stage sits under the fixed chrome */
+    .reader-stage {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      overflow: hidden;
+      background-color: #000000;
+    }
+
+    /* Current page image */
+    .reader-page {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 0;
+      min-height: 0;
+    }
+
+    .reader-page img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      background-color: #000000;
+    }
+
+    /* Directional layout flips the dual-page slot order for RTL */
+    .reader-stage.rtl .reader-page:first-child {
+      order: 2;
+    }
+
+    .reader-stage.rtl .reader-page + .reader-page {
+      order: 1;
+    }
+
+    /* Transition between pages */
+    .reader-stage.turning-next img {
+      animation: slide-in-from-right 0.18s ease-out;
+    }
+
+    .reader-stage.turning-prev img {
+      animation: slide-in-from-left 0.18s ease-out;
+    }
+
+    /* In RTL the visual slide direction is mirrored */
+    .reader-stage.rtl.turning-next img {
+      animation-name: slide-in-from-left;
+    }
+
+    .reader-stage.rtl.turning-prev img {
+      animation-name: slide-in-from-right;
+    }
+
+    @keyframes slide-in-from-right {
+      from { opacity: 0.4; transform: translateX(24px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    @keyframes slide-in-from-left {
+      from { opacity: 0.4; transform: translateX(-24px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    /* Tap zones: left 20% = previous page, right 20% = next page.
+       In RTL the semantic zones are mirrored by the state machine,
+       while the visual highlight still follows the pointer side. */
+    .tap-zone {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 20%;
+      z-index: 10;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .tap-zone.zone-left { left: 0; }
+    .tap-zone.zone-right { right: 0; }
+
+    .tap-zone:hover {
+      background: linear-gradient(to var(--zone-gradient-side, right), rgba(255, 255, 255, 0.06), transparent);
+    }
+
+    /* Center 60% toggles the chrome (top bar, mode selector) */
+    .tap-zone-center {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 20%;
+      right: 20%;
+      z-index: 10;
+      cursor: default;
+    }
+
+    /* Page number display */
+    .page-indicator {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      padding: 4px 14px;
+      border-radius: 16px;
+      background-color: var(--md-sys-color-scrim);
+      color: var(--md-sys-color-on-surface);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+      transition: opacity 0.2s ease;
+    }
+
+    .page-indicator.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* Mode selector bar: single / continuous / webtoon */
+    .mode-selector {
+      position: fixed;
+      bottom: 44px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: flex;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 24px;
+      background-color: var(--md-sys-color-scrim);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .mode-selector.hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: translateX(-50%) translateY(8px);
+    }
+
+    .mode-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border: 1px solid var(--md-sys-color-on-surface-variant);
+      border-radius: 20px;
+      background: transparent;
+      color: var(--md-sys-color-on-surface);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.15s;
+    }
+
+    .mode-chip:hover {
+      background-color: rgba(255, 255, 255, 0.08);
+    }
+
+    .mode-chip.active {
+      background-color: var(--md-sys-color-secondary);
+      border-color: var(--md-sys-color-secondary);
+      color: #000000;
+    }
+
+    /* Direction toggle sits in the top bar */
+    .direction-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 10px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--md-sys-color-on-surface);
+      font-size: 13px;
+      cursor: pointer;
+    }
+
+    .direction-btn:hover {
+      background-color: rgba(255, 255, 255, 0.08);
+    }
+
+    /* Loading + error overlays */
+    .reader-loading {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background-color: #000000;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 3px solid var(--md-sys-color-surface-variant);
+      border-top-color: var(--md-sys-color-secondary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    .reader-error {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background-color: var(--md-sys-color-background);
+      color: var(--md-sys-color-error);
+    }
+  </style>
+</head>
+<body>
+  <div id="root">
+    <!-- Reader stage -->
+    <div class="reader-stage" id="readerStage">
+      <div class="reader-page" id="pageSlotA"><img id="pageImgA" alt="Page A" draggable="false"></div>
+      <div class="reader-page" id="pageSlotB"><img id="pageImgB" alt="Page B" draggable="false"></div>
+
+      <!-- Tap zones -->
+      <div class="tap-zone zone-left" id="tapZoneLeft"></div>
+      <div class="tap-zone-center" id="tapZoneCenter"></div>
+      <div class="tap-zone zone-right" id="tapZoneRight"></div>
+    </div>
+
+    <!-- Top app bar -->
+    <header class="reader-top-bar" id="topBar">
+      <button class="btn btn-secondary" id="closeBtn" title="Back">Back</button>
+      <div>
+        <div class="chapter-title" id="chapterTitle">Loading chapter...</div>
+        <div class="manga-title" id="mangaTitle"></div>
+      </div>
+      <button class="direction-btn" id="directionBtn" title="Toggle reading direction">Direction: LTR</button>
+    </header>
+
+    <!-- Mode selector bar -->
+    <div class="mode-selector" id="modeSelector">
+      <button class="mode-chip" data-mode="single">Single</button>
+      <button class="mode-chip" data-mode="continuous">Continuous</button>
+      <button class="mode-chip" data-mode="webtoon">Webtoon</button>
+    </div>
+
+    <!-- Page number display -->
+    <div class="page-indicator" id="pageIndicator">0 / 0</div>
+
+    <!-- Loading overlay -->
+    <div class="reader-loading" id="loadingOverlay">
+      <div class="spinner"></div>
+      <div>Loading pages...</div>
+    </div>
+
+    <!-- Error overlay -->
+    <div class="reader-error hidden" id="errorOverlay">
+      <div style="font-size: 40px;">&#9888;</div>
+      <div id="errorMessage">Failed to load pages.</div>
+      <button class="btn" id="retryBtn">Retry</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { invoke } from '@tauri/api/tauri';
+
+    // ---- Typed invoke stubs (mirrors assets/main.js reader section) ----
+
+    type ReaderMode = 'single' | 'continuous' | 'webtoon';
+    type ReadingDirection = 'ltr' | 'rtl';
+
+    type Page = {
+      number: number;
+      image_url: string;
+      with_disk_cache: boolean;
+    };
+
+    type ReaderSettings = {
+      mode: ReaderMode;
+      direction: ReadingDirection;
+      autoScrollEnabled: boolean;
+      autoScrollSpeed: number;
+      autoScrollStartDelay: number;
+      webtoonSidePadding: number;
+      webtoonPageGap: number;
+    };
+
+    type ApiResponse<T> = {
+      success: boolean;
+      data?: T;
+      error?: string;
+    };
+
+    async function getChapterPages(chapterId: number): Promise<ApiResponse<Page[]>> {
+      return invoke<ApiResponse<Page[]>>('get_chapter_pages', { chapterId });
+    }
+
+    async function savePageProgress(
+      mangaId: number,
+      chapterId: number,
+      page: number,
+    ): Promise<ApiResponse<null>> {
+      return invoke<ApiResponse<null>>('save_page_progress', { mangaId, chapterId, page });
+    }
+
+    async function getReaderSettings(): Promise<ApiResponse<ReaderSettings>> {
+      return invoke<ApiResponse<ReaderSettings>>('get_reader_settings');
+    }
+
+    async function saveReaderSettings(settings: ReaderSettings): Promise<ApiResponse<null>> {
+      return invoke<ApiResponse<null>>('save_reader_settings', { settings });
+    }
+
+    // ---- Reader state machine ----
+    // Port of Mihon's presentation-reader state machine:
+    //   Idle -> Loading(chapter) -> Ready(pages, index) -> Transitioning -> Ready | End
+    // The machine owns: current chapter, page list, visible index, mode, direction.
+    // All mutations go through `transition()`; rendering is a pure function of state.
+
+    type MachineState =
+      | { kind: 'idle' }
+      | { kind: 'loading'; chapterId: number }
+      | { kind: 'ready'; pages: Page[]; index: number }
+      | { kind: 'transitioning'; pages: Page[]; from: number; to: number }
+      | { kind: 'error'; message: string };
+
+    type ReaderState = {
+      state: MachineState;
+      mode: ReaderMode;
+      direction: ReadingDirection;
+      chromeVisible: boolean;
+      settings: ReaderSettings;
+    };
+
+    // Query params: ?mangaId=1&chapterId=2 (set by manga-detail navigation)
+    const params = new URLSearchParams(window.location.search);
+    const mangaId: number = Number(params.get('mangaId') ?? '0');
+    const chapterId: number = Number(params.get('chapterId') ?? '0');
+
+    const reader: ReaderState = {
+      state: { kind: 'idle' },
+      mode: 'single',
+      direction: 'ltr',
+      chromeVisible: true,
+      settings: {
+        mode: 'single',
+        direction: 'ltr',
+        autoScrollEnabled: false,
+        autoScrollSpeed: 60,
+        autoScrollStartDelay: 2000,
+        webtoonSidePadding: 0,
+        webtoonPageGap: 0,
+      },
+    };
+
+    // DOM elements
+    const stage = document.getElementById('readerStage') as HTMLElement;
+    const imgA = document.getElementById('pageImgA') as HTMLImageElement;
+    const imgB = document.getElementById('pageImgB') as HTMLImageElement;
+    const topBar = document.getElementById('topBar') as HTMLElement;
+    const chapterTitle = document.getElementById('chapterTitle') as HTMLElement;
+    const mangaTitle = document.getElementById('mangaTitle') as HTMLElement;
+    const directionBtn = document.getElementById('directionBtn') as HTMLButtonElement;
+    const modeSelector = document.getElementById('modeSelector') as HTMLElement;
+    const pageIndicator = document.getElementById('pageIndicator') as HTMLElement;
+    const loadingOverlay = document.getElementById('loadingOverlay') as HTMLElement;
+    const errorOverlay = document.getElementById('errorOverlay') as HTMLElement;
+    const errorMessage = document.getElementById('errorMessage') as HTMLElement;
+    const tapZoneLeft = document.getElementById('tapZoneLeft') as HTMLElement;
+    const tapZoneCenter = document.getElementById('tapZoneCenter') as HTMLElement;
+    const tapZoneRight = document.getElementById('tapZoneRight') as HTMLElement;
+
+    // ---- Transition function ----
+
+    function transition(next: MachineState): void {
+      const previous = reader.state;
+      reader.state = next;
+      render(previous);
+    }
+
+    // ---- Rendering (pure function of state) ----
+
+    function render(previous: MachineState): void {
+      const s = reader.state;
+
+      loadingOverlay.classList.toggle('hidden', s.kind !== 'loading');
+      errorOverlay.classList.toggle('hidden', s.kind !== 'error');
+      if (s.kind === 'error') {
+        errorMessage.textContent = s.message;
+      }
+
+      // Directional layout class
+      stage.classList.toggle('rtl', reader.direction === 'rtl');
+      directionBtn.textContent = `Direction: ${reader.direction.toUpperCase()}`;
+
+      if (s.kind === 'ready' || s.kind === 'transitioning') {
+        const pages = s.pages;
+        const index = s.kind === 'transitioning' ? s.to : s.index;
+        const page = pages[index];
+
+        // Dual-slot render: slot A shows the target page, slot B the neighbor
+        // (left neighbor in RTL, right neighbor in LTR) for instant preload.
+        const neighborIndex = reader.direction === 'rtl' ? index - 1 : index + 1;
+        const activeImg = reader.direction === 'rtl' ? imgB : imgA;
+        const preloadImg = reader.direction === 'rtl' ? imgA : imgB;
+
+        if (page) {
+          activeImg.src = page.image_url;
+          activeImg.alt = `Page ${page.number}`;
+        }
+        if (pages[neighborIndex]) {
+          preloadImg.src = pages[neighborIndex].image_url;
+        }
+
+        pageIndicator.textContent = `${index + 1} / ${pages.length}`;
+
+        // Page turn animation only on an actual turn
+        if (previous.kind === 'ready' && s.kind === 'transitioning') {
+          const cls = s.to > s.from ? 'turning-next' : 'turning-prev';
+          stage.classList.add(cls);
+          window.setTimeout(() => stage.classList.remove(cls), 200);
+        }
+
+        // Persist progress (index maps to the source page number)
+        if (s.kind === 'ready' && page) {
+          void savePageProgress(mangaId, chapterId, page.number).catch((err) => {
+            console.error('Failed to save progress:', err);
+          });
+        }
+      } else if (s.kind === 'loading') {
+        pageIndicator.textContent = '0 / 0';
+      }
+
+      // Chrome visibility
+      topBar.classList.toggle('hidden', !reader.chromeVisible);
+      modeSelector.classList.toggle('hidden', !reader.chromeVisible);
+      pageIndicator.classList.toggle('hidden', !reader.chromeVisible);
+
+      // Mode chips reflect state
+      modeSelector.querySelectorAll('.mode-chip').forEach((chip) => {
+        chip.classList.toggle('active', (chip as HTMLElement).dataset.mode === reader.mode);
+      });
+    }
+
+    // ---- Actions ----
+
+    async function loadChapter(): Promise<void> {
+      transition({ kind: 'loading', chapterId });
+      try {
+        // Reader settings are authoritative for mode + direction
+        const settingsResponse = await getReaderSettings();
+        if (settingsResponse.success && settingsResponse.data) {
+          reader.settings = settingsResponse.data;
+          reader.mode = settingsResponse.data.mode;
+          reader.direction = settingsResponse.data.direction;
+        }
+
+        const response = await getChapterPages(chapterId);
+        if (!response.success || !response.data) {
+          transition({
+            kind: 'error',
+            message: response.error ?? 'Failed to load pages.',
+          });
+          return;
+        }
+
+        const pages = response.data.slice().sort((a, b) => a.number - b.number);
+        if (pages.length === 0) {
+          transition({ kind: 'error', message: 'This chapter has no pages.' });
+          return;
+        }
+
+        transition({ kind: 'ready', pages, index: 0 });
+      } catch (err) {
+        console.error('Failed to load chapter:', err);
+        transition({ kind: 'error', message: String(err) });
+      }
+    }
+
+    function goToPage(index: number): void {
+      const s = reader.state;
+      if (s.kind !== 'ready' && s.kind !== 'transitioning') return;
+      const clamped = Math.max(0, Math.min(s.pages.length - 1, index));
+      if (clamped === s.index) return;
+      transition({ kind: 'ready', pages: s.pages, index: clamped });
+    }
+
+    // Directional page turning: with RTL the next page is visually to the LEFT.
+    function turnNext(): void {
+      const s = reader.state;
+      if (s.kind !== 'ready' && s.kind !== 'transitioning') return;
+      if (s.index >= s.pages.length - 1) return; // end of chapter
+      transition({
+        kind: 'transitioning',
+        pages: s.pages,
+        from: s.index,
+        to: s.index + 1,
+      });
+    }
+
+    function turnPrevious(): void {
+      const s = reader.state;
+      if (s.kind !== 'ready' && s.kind !== 'transitioning') return;
+      if (s.index <= 0) return; // start of chapter
+      transition({
+        kind: 'transitioning',
+        pages: s.pages,
+        from: s.index,
+        to: s.index - 1,
+      });
+    }
+
+    function toggleChrome(): void {
+      reader.chromeVisible = !reader.chromeVisible;
+      render(reader.state);
+    }
+
+    function setMode(mode: ReaderMode): void {
+      reader.mode = mode;
+      reader.settings.mode = mode;
+      void saveReaderSettings(reader.settings).catch((err) => {
+        console.error('Failed to save settings:', err);
+      });
+      if (mode !== 'single') {
+        // Continuous / webtoon live in their dedicated screens
+        const target = mode === 'webtoon' ? 'WebtoonReader' : 'ContinuousReader';
+        window.location.href = `/tauri/screens/reader/${target}.html?mangaId=${mangaId}&chapterId=${chapterId}`;
+        return;
+      }
+      render(reader.state);
+    }
+
+    function toggleDirection(): void {
+      reader.direction = reader.direction === 'ltr' ? 'rtl' : 'ltr';
+      reader.settings.direction = reader.direction;
+      void saveReaderSettings(reader.settings).catch((err) => {
+        console.error('Failed to save settings:', err);
+      });
+      render(reader.state);
+    }
+
+    // ---- Event wiring ----
+
+    function tapZoneAt(clientX: number): 'left' | 'center' | 'right' {
+      const x = clientX / window.innerWidth;
+      if (x < 0.2) return 'left';
+      if (x > 0.8) return 'right';
+      return 'center';
+    }
+
+    // Left 20% = previous page, right 20% = next page.
+    // In RTL the machine swaps the semantics so "next" is always on the
+    // visual side of the next page (left in RTL).
+    function handleTap(clientX: number): void {
+      const zone = tapZoneAt(clientX);
+      if (reader.direction === 'rtl') {
+        if (zone === 'left') turnNext();
+        else if (zone === 'right') turnPrevious();
+        else toggleChrome();
+      } else {
+        if (zone === 'left') turnPrevious();
+        else if (zone === 'right') turnNext();
+        else toggleChrome();
+      }
+    }
+
+    let tapTimer: number | null = null;
+
+    function onTapStart(event: PointerEvent): void {
+      if (event.button !== 0 && event.pointerType === 'mouse') return;
+      tapZoneAt(event.clientX); // hover highlight is CSS-driven
+    }
+
+    function onTapEnd(event: PointerEvent): void {
+      if (event.button !== 0 && event.pointerType === 'mouse') return;
+      if (tapTimer !== null) {
+        // Second tap within the double-tap window: no page turn
+        window.clearTimeout(tapTimer);
+        tapTimer = null;
+        return;
+      }
+      tapTimer = window.setTimeout(() => {
+        tapTimer = null;
+        handleTap(event.clientX);
+      }, 250);
+    }
+
+    tapZoneLeft.addEventListener('pointerdown', onTapStart);
+    tapZoneCenter.addEventListener('pointerdown', onTapStart);
+    tapZoneRight.addEventListener('pointerdown', onTapStart);
+    tapZoneLeft.addEventListener('pointerup', onTapEnd);
+    tapZoneCenter.addEventListener('pointerup', onTapEnd);
+    tapZoneRight.addEventListener('pointerup', onTapEnd);
+
+    // Gradient highlight follows the pointer side
+    stage.addEventListener('pointermove', (event: PointerEvent) => {
+      const side = tapZoneAt(event.clientX) === 'left' ? 'right' : 'left';
+      stage.style.setProperty('--zone-gradient-side', side);
+    });
+
+    // Keyboard navigation
+    window.addEventListener('keydown', (event: KeyboardEvent) => {
+      switch (event.key) {
+        case 'ArrowLeft':
+          reader.direction === 'rtl' ? turnNext() : turnPrevious();
+          break;
+        case 'ArrowRight':
+          reader.direction === 'rtl' ? turnPrevious() : turnNext();
+          break;
+        case 'ArrowDown':
+        case ' ': // Space: next page (paged reading)
+          turnNext();
+          break;
+        case 'ArrowUp':
+          turnPrevious();
+          break;
+        case 'Escape':
+          toggleChrome();
+          break;
+      }
+    });
+
+    // Mouse wheel turns pages
+    window.addEventListener(
+      'wheel',
+      (event: WheelEvent) => {
+        if (event.deltaY > 0) turnNext();
+        else if (event.deltaY < 0) turnPrevious();
+      },
+      { passive: true },
+    );
+
+    // Mode selector
+    modeSelector.querySelectorAll('.mode-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        setMode((chip as HTMLElement).dataset.mode as ReaderMode);
+      });
+    });
+
+    // Direction toggle
+    directionBtn.addEventListener('click', toggleDirection);
+
+    // Close reader
+    document.getElementById('closeBtn')?.addEventListener('click', () => {
+      window.history.back();
+    });
+
+    // Retry after an error
+    document.getElementById('retryBtn')?.addEventListener('click', () => {
+      void loadChapter();
+    });
+
+    // Initialize
+    document.addEventListener('DOMContentLoaded', () => {
+      void loadChapter();
+    });
+  </script>
+</body>
+</html>

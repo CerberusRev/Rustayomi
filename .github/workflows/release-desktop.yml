@@ -54,6 +54,7 @@ jobs:
         with:
           projectPath: Rustayomi-desktop/src-tauri
           tagName: v__VERSION__
+          releaseName: Rustayomi v__VERSION__
           releaseDraft: true
           args: --bundles appimage deb rpm pacman
 
@@ -80,5 +81,6 @@ jobs:
         with:
           projectPath: Rustayomi-desktop/src-tauri
           tagName: v__VERSION__
+          releaseName: Rustayomi v__VERSION__
           releaseDraft: true
           args: --target x86_64-pc-windows-msvc --bundles msi nsis

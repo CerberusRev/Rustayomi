@@ -5,7 +5,8 @@
 </p>
 
 <p align="center">
-  <b>A local-first, blazing-fast Rust and Tauri rewrite of TachiyomiSY / Mihon manga reader.</b>
+  <b>A local-first, blazing-fast Rust and Tauri rewrite of TachiyomiSY / Mihon manga reader.</b><br>
+  <i>(Linux desktop ready. Windows and Android versions are on the way!)</i>
 </p>
 
 <p align="center">
@@ -27,7 +28,7 @@
 
 - **Blazing-Fast Core (`rustayomi-core`)**: Shared Rust library handling domain models, SQLite repositories, extensions, updates, and backup management.
 - **Local-First & Private**: All library data, reading progress, and backups stay 100% on your device, with no mandatory cloud accounts.
-- **Google Drive Cloud Sync & Backups**: Automated and manual local gzip backups with seamless one-click Google Drive upload, retention policy (keeping the last $N$ backups), and loopback OAuth flow.
+- **Google Drive Cloud Sync & Backups**: Automated and manual local gzip backups with seamless one-click Google Drive upload, retention policy (keeping the last $N$ backups), and loopback OAuth flow. *(Note: Google Drive integration is currently a work in progress / experimental due to Google Cloud Console project setup hurdles).*
 - **Advanced Reading Modes**:
   - Continuous auto-scroll with adjustable speed and start delay.
   - Per-chapter full refresh during reading.

@@ -158,7 +158,7 @@ pub struct HybridScheduler {
     /// Consecutive failure count for backoff calculation.
     consecutive_failures: usize,
     /// Scheduled next check time.
-    next_check: Option<Instant>,
+    pub next_check: Option<Instant>,
 }
 
 /// Scheduler notification sent to registered observers.
@@ -362,7 +362,7 @@ impl HybridScheduler {
     }
 
     /// Runs a single update cycle with exponential backoff handling.
-    async fn run_update_cycle(&mut self) -> Result<()> {
+    pub async fn run_update_cycle(&mut self) -> Result<()> {
         let manga = self
             .update_service
             .manga_repo()
@@ -427,7 +427,7 @@ impl HybridScheduler {
     }
 
     /// Schedules the next update check based on current state and backoff.
-    fn schedule_next_check(&self) -> Duration {
+    pub fn schedule_next_check(&self) -> Duration {
         if self.consecutive_failures >= self.config.max_consecutive_failures {
             // Backoff period after many failures
             return self.calculate_backoff_delay();
@@ -438,7 +438,7 @@ impl HybridScheduler {
     }
 
     /// Processes a single tick (update cycle) with backoff awareness.
-    async fn process_tick(&mut self) {
+    pub async fn process_tick(&mut self) {
         // Check if we should run an update cycle
         if !self.is_running {
             return;

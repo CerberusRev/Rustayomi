@@ -1,5 +1,8 @@
 use std::path::PathBuf;
+use tokio::time::Instant;
 use tauri::{Manager, State};
+use rustayomi_core::data::scheduler::HybridScheduler;
+use rustayomi_core::data::scheduler::SchedulerConfig;
 
 use chrono::Utc;
 use rustayomi_core::data::backup::{BackupFlags, BackupRepository};
@@ -272,14 +275,13 @@ async fn gdrive_disconnect(state: State<'_, AppState>) -> Result<GDriveDisconnec
 /// which handles backoff-aware update cycles and schedules the next check.
 async fn spawn_scheduler_tick(
     scheduler: &mut HybridScheduler,
-) -> JoinHandle<()> {
-    let handle = scheduler.handle().expect("scheduler must have a tokio runtime handle");
+) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         loop {
             // Wait until our next scheduled check time
-            if let Some(next_check) = scheduler.next_check() {
+            if let Some(next_check) = scheduler.next_check {
                 let now = Instant::now();
-                if now < *next_check {
+                if now < next_check {
                     let sleep_duration = next_check - now;
                     tokio::time::sleep(sleep_duration).await;
                 }
@@ -317,7 +319,6 @@ async fn init_state(
     let creds_store = SqliteGDriveCredentialStore::new(db.pool().clone());
 
     // Initialize the hybrid scheduler for timed/batch updates
-    let config = SchedulerConfig::default();
     let mut scheduler =
         HybridScheduler::with_default_config(db.pool().clone())
             .expect("scheduler must create with default config");

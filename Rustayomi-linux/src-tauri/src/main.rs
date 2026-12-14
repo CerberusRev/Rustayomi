@@ -187,7 +187,7 @@ async fn gdrive_connect(state: State<'_, AppState>) -> Result<GDriveConnectRespo
 /// Create a backup and upload it to Google Drive in one call.
 #[tauri::command]
 async fn gdrive_upload_backup(
-    include_manga: bool,
+    _include_manga: bool,
     state: State<'_, AppState>,
 ) -> Result<GDriveUploadResponse, AppError> {
     let Some(creds) = state.creds_store.load().await? else {

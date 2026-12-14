@@ -1,7 +1,9 @@
 {
   "build": {
     "frontendDist": "assets",
-    "devUrl": "http://localhost:1420"
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "",
+    "beforeDevCommand": ""
   },
   "productName": "Rustayomi",
   "version": "0.1.0",
@@ -32,6 +34,9 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
+    ],
+    "resources": [
+      "assets/**/*"
     ]
   }
 }

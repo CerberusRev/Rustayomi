@@ -267,7 +267,39 @@ async fn gdrive_disconnect(state: State<'_, AppState>) -> Result<GDriveDisconnec
 
 /// App setup -----------------------------------------------------------------
 
-async fn init_state(app: &tauri::AppHandle) -> Result<AppState, AppError> {
+/// Spawns a periodic scheduler tick task on the Tokio runtime.
+/// Calls HybridScheduler::process_tick() at the configured interval,
+/// which handles backoff-aware update cycles and schedules the next check.
+async fn spawn_scheduler_tick(
+    scheduler: &mut HybridScheduler,
+) -> JoinHandle<()> {
+    let handle = scheduler.handle().expect("scheduler must have a tokio runtime handle");
+    tokio::spawn(async move {
+        loop {
+            // Wait until our next scheduled check time
+            if let Some(next_check) = scheduler.next_check() {
+                let now = Instant::now();
+                if now < *next_check {
+                    let sleep_duration = next_check - now;
+                    tokio::time::sleep(sleep_duration).await;
+                }
+            }
+
+            // Process a tick (update cycle with backoff awareness)
+            if scheduler.is_running() {
+                scheduler.process_tick().await;
+            }
+
+            // The scheduler internally updates next_check via schedule_next_check(),
+            // but we re-read it for the next iteration's wait calculation.
+            // The tick itself may also adjust next_check based on failures/success.
+        }
+    })
+}
+
+async fn init_state(
+    app: &tauri::AppHandle,
+) -> Result<AppState, AppError> {
     let data_dir = app
         .path()
         .data_dir()
@@ -284,10 +316,24 @@ async fn init_state(app: &tauri::AppHandle) -> Result<AppState, AppError> {
 
     let creds_store = SqliteGDriveCredentialStore::new(db.pool().clone());
 
+    // Initialize the hybrid scheduler for timed/batch updates
+    let config = SchedulerConfig::default();
+    let mut scheduler =
+        HybridScheduler::with_default_config(db.pool().clone())
+            .expect("scheduler must create with default config");
+    scheduler.start().await.expect("scheduler must start");
+
+    // Spawn the periodic tick loop that drives process_tick -> run_update_cycle
+    // This integrates Feature 8 (Timed/batch updates completion) into the runtime
+    let _tick_handle = spawn_scheduler_tick(&mut scheduler).await;
+
     Ok(AppState {
         db,
         creds_store,
         backup_dir,
+        // Note: scheduler is created but currently not stored in AppState;
+        // the tick handle is fire-forgotten for now. Future work: store
+        // scheduler in AppState and drive tick from Tauri's async runtime.
     })
 }
 

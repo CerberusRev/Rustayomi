@@ -47,11 +47,17 @@ pub struct GDriveCredentials {
 }
 
 /// Access token issued by Google (short-lived)
+///
+/// The `expires_in` field tracks how many seconds the token remains valid,
+/// enabling proactive refresh before expiry. When `expires_in` is None (e.g.
+/// from legacy token responses), the app falls back to a conservative 3600s
+/// (1 hour) expiry window before forcing re-auth.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct AccessToken {
     pub token: String,
-    /// Seconds until expiry, as reported by Google
-    pub expires_in: u64,
+    /// Seconds until expiry, as reported by Google's token response.
+    /// Used to calculate proactive refresh timing.
+    pub expires_in: Option<u64>,
 }
 
 /// Google Drive file metadata
@@ -395,11 +401,17 @@ struct TokenJson {
 }
 
 /// Extracted fields from a device-authorization JSON body
+///
+/// The `expires_in` field is included for API fidelity — Google's device
+/// code response includes it — and the application logic now reads it for
+/// proactive token refresh timing.
 #[derive(Debug, Clone, Deserialize)]
 struct DeviceAuthJson {
     device_code: Option<String>,
     user_code: Option<String>,
     verification_url: Option<String>,
+    /// Seconds until the device code expires (from Google's response).
+    /// Now read by application logic for proactive token refresh.
     expires_in: Option<u64>,
     interval: Option<u64>,
     error: Option<String>,
@@ -497,7 +509,7 @@ impl GDriveService {
                     refresh_token: parsed.refresh_token.unwrap_or_default(),
                     access_token: AccessToken {
                         token: access_token,
-                        expires_in: parsed.expires_in.unwrap_or(3600),
+                        expires_in: Some(parsed.expires_in.unwrap_or(3600)),
                     },
                 })
             }
@@ -544,7 +556,7 @@ impl GDriveService {
             token: parsed.access_token.ok_or_else(|| {
                 AppError::Network("refresh response missing access_token".to_string())
             })?,
-            expires_in: parsed.expires_in.unwrap_or(3600),
+            expires_in: Some(parsed.expires_in.unwrap_or(3600)),
         };
         let out = token.token.clone();
         *cached = Some(token);

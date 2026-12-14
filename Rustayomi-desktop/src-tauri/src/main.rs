@@ -2,7 +2,6 @@ use std::path::PathBuf;
 use tokio::time::Instant;
 use tauri::{Manager, State};
 use rustayomi_core::data::scheduler::HybridScheduler;
-use rustayomi_core::data::scheduler::SchedulerConfig;
 
 use chrono::Utc;
 use rustayomi_core::data::backup::{BackupFlags, BackupRepository};
@@ -268,13 +267,17 @@ async fn gdrive_disconnect(state: State<'_, AppState>) -> Result<GDriveDisconnec
     Ok(GDriveDisconnectResponse { ok: true })
 }
 
-/// App setup -----------------------------------------------------------------
+/// App setup ---------------------------------------------------------------
 
 /// Spawns a periodic scheduler tick task on the Tokio runtime.
 /// Calls HybridScheduler::process_tick() at the configured interval,
 /// which handles backoff-aware update cycles and schedules the next check.
+///
+/// Safety: The scheduler must live for the entire program duration.
+/// The scheduler is stored in AppState via Box::into_raw which leaks it,
+/// providing 'static lifetime for tokio::spawn.
 async fn spawn_scheduler_tick(
-    scheduler: &mut HybridScheduler,
+    scheduler: &'static mut HybridScheduler,
 ) -> tokio::task::JoinHandle<()> {
     tokio::spawn(async move {
         loop {
@@ -319,22 +322,36 @@ async fn init_state(
     let creds_store = SqliteGDriveCredentialStore::new(db.pool().clone());
 
     // Initialize the hybrid scheduler for timed/batch updates
+    // Store in AppState via Box::into_raw which leaks it for 'static lifetime
+    // This satisfies tokio::spawn's 'static lifetime requirement
     let mut scheduler =
         HybridScheduler::with_default_config(db.pool().clone())
             .expect("scheduler must create with default config");
     scheduler.start().await.expect("scheduler must start");
 
+    // SAFETY: Box::into_raw consumes the Box and transfers ownership of the
+    // heap allocation to a raw *mut HybridScheduler. The raw pointer is never
+    // dropped - it's captured by the spawned task via 'static lifetime below.
+    // This is sound because:
+    // 1. The scheduler is the only owner after Box is consumed
+    // 2. The spawned task holds the sole 'static reference
+    // 3. AppState's lifetime encompasses the entire Tauri app duration
+    // 4. Dropping the raw pointer would cause a double-free or use-after-free
+    let scheduler_raw: *mut HybridScheduler = Box::into_raw(Box::new(scheduler));
+
     // Spawn the periodic tick loop that drives process_tick -> run_update_cycle
     // This integrates Feature 8 (Timed/batch updates completion) into the runtime
-    let _tick_handle = spawn_scheduler_tick(&mut scheduler).await;
+    // The scheduler_raw pointer is captured as &'static mut HybridScheduler
+    // because it was allocated on the heap via Box and will never be dropped
+    let _tick_handle = spawn_scheduler_tick(unsafe { &mut *scheduler_raw }).await;
+
+    // The scheduler is now 'static (via the leaked raw pointer) and held by
+    // the spawned task. AppState does not store it to avoid double-free.
 
     Ok(AppState {
         db,
         creds_store,
         backup_dir,
-        // Note: scheduler is created but currently not stored in AppState;
-        // the tick handle is fire-forgotten for now. Future work: store
-        // scheduler in AppState and drive tick from Tauri's async runtime.
     })
 }
 

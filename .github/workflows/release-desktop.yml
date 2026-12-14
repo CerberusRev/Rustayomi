@@ -56,6 +56,27 @@ jobs:
           tagName: v__VERSION__
           releaseName: Rustayomi v__VERSION__
           releaseDraft: true
+          releaseBody: |
+            ## Rustayomi v__VERSION__ Release
+
+            ### 📦 Bundles
+
+            **Linux:**
+            - `rustayomi-*-x86_64.AppImage` — Run directly, no installation required
+            - `rustayomi-*-deb` — Debian/Ubuntu package
+            - `rustayomi-*-rpm` — Fedora/RHEL package
+            - `rustayomi-*-pacman` — Arch Linux package
+
+            **Windows:**
+            - `rustayomi-*-x86_64-pc-windows-msvc.msi` — Windows Installer
+            - `rustayomi-*-x86_64-pc-windows-msvc.nsis` — NSIS installer
+
+            ### 🔧 Installation
+            - Linux: Use your package manager or run the AppImage (`chmod +x ./rustayomi-*-x86_64.AppImage && ./rustayomi-*-x86_64.AppImage`)
+            - Windows: Run the NSIS installer or install via the MSI package
+
+            ### 🐛 Bug Reports
+            Please open an issue at the project tracker.
           args: --bundles appimage deb rpm pacman
 
   # ---------- Windows (NSIS installer + MSI) ----------
@@ -83,4 +104,25 @@ jobs:
           tagName: v__VERSION__
           releaseName: Rustayomi v__VERSION__
           releaseDraft: true
+          releaseBody: |
+            ## Rustayomi v__VERSION__ Release
+
+            ### 📦 Bundles
+
+            **Linux:**
+            - `rustayomi-*-x86_64.AppImage` — Run directly, no installation required
+            - `rustayomi-*-deb` — Debian/Ubuntu package
+            - `rustayomi-*-rpm` — Fedora/RHEL package
+            - `rustayomi-*-pacman` — Arch Linux package
+
+            **Windows:**
+            - `rustayomi-*-x86_64-pc-windows-msvc.msi` — Windows Installer
+            - `rustayomi-*-x86_64-pc-windows-msvc.nsis` — NSIS installer
+
+            ### 🔧 Installation
+            - Linux: Use your package manager or run the AppImage (`chmod +x ./rustayomi-*-x86_64.AppImage && ./rustayomi-*-x86_64.AppImage`)
+            - Windows: Run the NSIS installer or install via the MSI package
+
+            ### 🐛 Bug Reports
+            Please open an issue at the project tracker.
           args: --target x86_64-pc-windows-msvc --bundles msi nsis

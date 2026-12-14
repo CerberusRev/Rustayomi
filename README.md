@@ -3,7 +3,7 @@
 > **Note:** Currently, this project is **Linux Desktop only**. Windows and Android support are on the way!
 
 <p align="center">
-  <img src="Rustayomi-linux/src-tauri/assets/logo.png" alt="Rustayomi Logo" width="160" height="160">
+  <img src="Rustayomi-desktop/src-tauri/assets/logo.png" alt="Rustayomi Logo" width="160" height="160">
 </p>
 
 <p align="center">
@@ -47,7 +47,7 @@
 ```
 Rustayomi-repo/
 ├── rustayomi-core/         # Shared Rust core library (domain models, SQLite repos, sync engine)
-├── Rustayomi-linux/      # Cross-platform desktop shell (Tauri 2, currently Linux; Windows in progress)
+├── Rustayomi-desktop/      # Cross-platform desktop shell (Tauri 2, Linux & Windows)
 │   └── src-tauri/          # Tauri 2 desktop shell, MD3 HTML/JS UI, IPC commands
 ├── Rustayomi-android/      # (Planned) Android port
 └── .github/workflows/      # CI / release pipeline
@@ -79,7 +79,7 @@ cd Rustayomi-repo/rustayomi-core
 cargo test
 
 # Build the Tauri desktop app (release bundles: AppImage, Deb, RPM, Pacman / NSIS)
-cd Rustayomi-repo/Rustayomi-linux
+cd Rustayomi-repo/Rustayomi-desktop
 cargo tauri build --manifest-path src-tauri/Cargo.toml
 
 # Run in development mode

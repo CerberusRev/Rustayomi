@@ -52,7 +52,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          projectPath: Rustayomi-linux/src-tauri
+          projectPath: Rustayomi-desktop/src-tauri
           tagName: v__VERSION__
           releaseDraft: true
           args: --bundles appimage deb rpm pacman
@@ -78,7 +78,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          projectPath: Rustayomi-linux/src-tauri
+          projectPath: Rustayomi-desktop/src-tauri
           tagName: v__VERSION__
           releaseDraft: true
           args: --target x86_64-pc-windows-msvc --bundles msi nsis

@@ -1,12 +1,13 @@
 # Rustayomi
 
+> **Note:** Currently, this project is **Linux Desktop only**. Windows and Android support are on the way!
+
 <p align="center">
   <img src="Rustayomi-linux/src-tauri/assets/logo.png" alt="Rustayomi Logo" width="160" height="160">
 </p>
 
 <p align="center">
-  <b>A local-first, blazing-fast Rust and Tauri rewrite of TachiyomiSY / Mihon manga reader.</b><br>
-  <i>(Linux desktop ready. Windows and Android versions are on the way!)</i>
+  <b>A local-first, blazing-fast Rust and Tauri rewrite of TachiyomiSY / Mihon manga reader.</b>
 </p>
 
 <p align="center">

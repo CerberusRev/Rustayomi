@@ -92,6 +92,23 @@ struct GDriveDisconnectResponse {
     ok: bool,
 }
 
+/// Standard API response format matching frontend expectations
+#[derive(Debug, Serialize)]
+struct ApiResponse<T> {
+    success: bool,
+    data: Option<T>,
+    error: Option<String>,
+}
+
+impl<T> ApiResponse<T> {
+    fn ok(data: T) -> Self {
+        Self { success: true, data: Some(data), error: None }
+    }
+    fn err(msg: String) -> Self {
+        Self { success: false, data: None, error: Some(msg) }
+    }
+}
+
 /// Manga-related responses
 #[derive(Debug, Serialize)]
 struct MangaListResponse {
@@ -104,7 +121,7 @@ struct MangaListItem {
     title: String,
     author: String,
     status: String,
-    thumbnail_url: String,
+    thumbnail: String, // frontend expects 'thumbnail' not 'thumbnail_url'
     source_id: i64,
     source_name: String,
     favorite: bool,
@@ -344,7 +361,7 @@ async fn gdrive_disconnect(state: State<'_, AppState>) -> Result<GDriveDisconnec
 
 /// List all manga in the library.
 #[tauri::command]
-async fn list_mangas(state: State<'_, AppState>) -> Result<MangaListResponse, AppError> {
+async fn list_mangas(state: State<'_, AppState>) -> Result<ApiResponse<MangaListResponse>, AppError> {
     let repo = SqliteMangaRepository::new(state.db.pool().clone());
     let mangas = repo.all().await?;
 
@@ -361,23 +378,23 @@ async fn list_mangas(state: State<'_, AppState>) -> Result<MangaListResponse, Ap
         title: m.title,
         author: m.author,
         status: m.status.to_code().to_string(),
-        thumbnail_url: m.thumbnail_url,
+        thumbnail: m.thumbnail_url,
         source_id: m.source_id,
         source_name: source_map.get(&m.source_id).cloned().unwrap_or_default(),
         favorite: m.favorite,
     }).collect();
 
-    Ok(MangaListResponse { mangas: items })
+    Ok(ApiResponse::ok(MangaListResponse { mangas: items }))
 }
 
 /// Get detailed manga information.
 #[tauri::command]
-async fn get_manga_details(id: i64, state: State<'_, AppState>) -> Result<MangaDetailResponse, AppError> {
+async fn get_manga_details(id: i64, state: State<'_, AppState>) -> Result<ApiResponse<MangaDetailResponse>, AppError> {
     let repo = SqliteMangaRepository::new(state.db.pool().clone());
     let manga = repo.find_by_id(id).await?
         .ok_or_else(|| AppError::Validation(format!("Manga not found: {}", id)))?;
 
-    Ok(MangaDetailResponse {
+    Ok(ApiResponse::ok(MangaDetailResponse {
         id: manga.id,
         url: manga.url,
         source_id: manga.source_id,
@@ -390,12 +407,12 @@ async fn get_manga_details(id: i64, state: State<'_, AppState>) -> Result<MangaD
         thumbnail_url: manga.thumbnail_url,
         favorite: manga.favorite,
         notes: manga.notes,
-    })
+    }))
 }
 
 /// Search manga in the library.
 #[tauri::command]
-async fn search_mangas(query: String, state: State<'_, AppState>) -> Result<SearchResponse, AppError> {
+async fn search_mangas(query: String, state: State<'_, AppState>) -> Result<ApiResponse<SearchResponse>, AppError> {
     let repo = SqliteMangaRepository::new(state.db.pool().clone());
     let mangas = repo.all().await?;
 
@@ -418,21 +435,21 @@ async fn search_mangas(query: String, state: State<'_, AppState>) -> Result<Sear
             title: m.title,
             author: m.author,
             status: m.status.to_code().to_string(),
-            thumbnail_url: m.thumbnail_url,
+            thumbnail: m.thumbnail_url,
             source_id: m.source_id,
             source_name: source_map.get(&m.source_id).cloned().unwrap_or_default(),
             favorite: m.favorite,
         })
         .collect();
 
-    Ok(SearchResponse { mangas: items })
+    Ok(ApiResponse::ok(SearchResponse { mangas: items }))
 }
 
 /// Source commands -----------------------------------------------------------
 
 /// List all registered sources/extensions.
 #[tauri::command]
-async fn list_sources(state: State<'_, AppState>) -> Result<SourceListResponse, AppError> {
+async fn list_sources(state: State<'_, AppState>) -> Result<ApiResponse<SourceListResponse>, AppError> {
     let repo = SqliteSourceRepository::new(state.db.pool().clone());
     let sources = repo.all().await?;
 
@@ -442,7 +459,7 @@ async fn list_sources(state: State<'_, AppState>) -> Result<SourceListResponse, 
         language: s.language,
     }).collect();
 
-    Ok(SourceListResponse { sources: items })
+    Ok(ApiResponse::ok(SourceListResponse { sources: items }))
 }
 
 /// Get source details.

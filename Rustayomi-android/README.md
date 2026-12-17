@@ -14,8 +14,9 @@ To build locally, install Node.js, Rust with the `aarch64-linux-android` target,
 JDK 17, Android SDK and NDK, and set `ANDROID_HOME` and `NDK_HOME`. From this directory:
 
 ```sh
-npx --yes @tauri-apps/cli@2.9.6 android init --ci
-npx --yes @tauri-apps/cli@2.9.6 android build --ci --debug --apk true --target aarch64
+npm ci
+npm run tauri -- android init --ci
+npm run tauri -- android build --ci --debug --apk true --target aarch64
 ```
 
 The APK is under `src-tauri/gen/android/app/build/outputs/apk/`.

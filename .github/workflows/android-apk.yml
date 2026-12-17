@@ -40,7 +40,7 @@ jobs:
       - name: Build signed ARM64 debug APK
         run: |
           npx --yes @tauri-apps/cli@2.9.6 android init --ci
-          npx --yes @tauri-apps/cli@2.9.6 android build --ci --debug --apk --target aarch64
+          npx --yes @tauri-apps/cli@2.9.6 android build --ci --debug --apk true --target aarch64
       - name: Verify and stage APK
         run: |
           set -euo pipefail

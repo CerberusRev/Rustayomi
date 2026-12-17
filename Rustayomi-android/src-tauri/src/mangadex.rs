@@ -29,6 +29,12 @@ pub struct Listing<T> {
 pub struct Manga {
     id: String,
     title: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cover: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    status: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -48,6 +54,21 @@ struct ApiList<T> {
 struct Record<T> {
     id: String,
     attributes: T,
+    #[serde(default)]
+    relationships: Vec<Relationship>,
+}
+
+#[derive(Deserialize)]
+struct Relationship {
+    #[serde(rename = "type")]
+    kind: String,
+    attributes: Option<CoverAttributes>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CoverAttributes {
+    file_name: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -55,6 +76,9 @@ struct MangaAttributes {
     title: BTreeMap<String, String>,
     #[serde(rename = "altTitles", default)]
     alt_titles: Vec<BTreeMap<String, String>>,
+    #[serde(default)]
+    description: BTreeMap<String, String>,
+    status: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -101,19 +125,25 @@ impl MangaDex {
 
     pub async fn search(&self, title: &str, offset: u32) -> Result<Listing<Manga>> {
         let title = title.trim();
-        if title.is_empty() || title.chars().count() > 200 {
-            return Err("Enter a manga title between 1 and 200 characters.".into());
+        if title.chars().count() > 200 {
+            return Err("Enter a manga title of at most 200 characters.".into());
+        }
+        let offset_query = offset.to_string();
+        let mut query = vec![
+            ("limit", "18"),
+            ("offset", offset_query.as_str()),
+            ("includes[]", "cover_art"),
+            ("contentRating[]", "safe"),
+            ("contentRating[]", "suggestive"),
+            ("availableTranslatedLanguage[]", "en"),
+        ];
+        if title.is_empty() {
+            query.push(("order[followedCount]", "desc"));
+        } else {
+            query.extend([("title", title), ("order[relevance]", "desc")]);
         }
         let response: ApiList<MangaAttributes> = self
-            .json(self.http.get(format!("{API}/manga")).query(&[
-                ("title", title),
-                ("limit", "20"),
-                ("offset", &offset.to_string()),
-                ("order[relevance]", "desc"),
-                ("contentRating[]", "safe"),
-                ("contentRating[]", "suggestive"),
-                ("availableTranslatedLanguage[]", "en"),
-            ]))
+            .json(self.http.get(format!("{API}/manga")).query(&query))
             .await?;
         let next = next_offset(offset, response.data.len(), response.total);
         let entries = response.data.into_iter().map(|record| {
@@ -123,7 +153,14 @@ impl MangaDex {
                 .or_else(|| attrs.title.values().next())
                 .cloned()
                 .unwrap_or_else(|| "Untitled".into());
-            Manga { id: record.id, title }
+            let cover = manga_cover(&record.id, &record.relationships);
+            Manga {
+                id: record.id,
+                title,
+                cover,
+                description: attrs.description.get("en").filter(|text| !text.is_empty()).cloned(),
+                status: attrs.status,
+            }
         }).collect();
         Ok(Listing { entries, next })
     }
@@ -241,6 +278,20 @@ impl MangaDex {
 
 pub(crate) fn parse_id(value: &str) -> Result<Uuid> {
     Uuid::parse_str(value).map_err(|_| "Invalid MangaDex ID.".into())
+}
+
+fn manga_cover(manga_id: &str, relationships: &[Relationship]) -> Option<String> {
+    let manga_id = Uuid::parse_str(manga_id).ok()?;
+    let file = relationships
+        .iter()
+        .find(|relationship| relationship.kind == "cover_art")?
+        .attributes.as_ref()?.file_name.as_deref()?;
+    let (id, extension) = file.rsplit_once('.')?;
+    let id = Uuid::parse_str(id).ok()?;
+    if !matches!(extension, "jpg" | "jpeg" | "png" | "webp" | "gif" | "avif") {
+        return None;
+    }
+    Some(format!("https://uploads.mangadex.org/covers/{manga_id}/{id}.{extension}.256.jpg"))
 }
 
 fn next_offset(offset: u32, received: usize, total: u32) -> Option<u32> {

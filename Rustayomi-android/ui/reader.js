@@ -17,13 +17,15 @@ const previous = byId("previous");
 const next = byId("next");
 const tabs = byId("home-tabs");
 const saveManga = byId("save-manga");
+const startReading = byId("start-reading");
+const libraryQuery = byId("library-query");
 const downloadStatus = byId("download-status");
 const downloads = new Map();
 const transfers = new Map();
 const downloadButtons = new Map();
 const listedChapters = new Set();
 
-let view = { kind: "search", query: "" };
+let view = savedLibrary().length ? { kind: "library" } : { kind: "search", query: "" };
 let browseQuery = "";
 let downloadQueue = Promise.resolve();
 let downloadsReady;
@@ -70,6 +72,7 @@ function updateLibraryButton(manga) {
   const library = savedLibrary();
   const saved = library.some(entry => entry.id === manga.id);
   saveManga.textContent = saved ? "Remove from library" : "Add to library";
+  saveManga.dataset.saved = String(saved);
   saveManga.onclick = () => {
     const updated = saved ? library.filter(entry => entry.id !== manga.id) : [...library, manga];
     try {
@@ -79,6 +82,64 @@ function updateLibraryButton(manga) {
       setDownloadStatus("This device could not update your library.");
     }
   };
+}
+
+function makeCover(manga, eager = false) {
+  const cover = document.createElement("span");
+  const title = manga.title.trim();
+  cover.className = `cover cover-tone-${(title.codePointAt(0) || 0) % 4}`;
+  cover.setAttribute("aria-hidden", "true");
+  const initial = document.createElement("span");
+  initial.className = "cover-initial";
+  initial.textContent = Array.from(title)[0] || "R";
+  cover.append(initial);
+  if (manga.cover) {
+    const artwork = document.createElement("img");
+    artwork.alt = "";
+    artwork.loading = eager ? "eager" : "lazy";
+    artwork.decoding = "async";
+    artwork.onerror = () => artwork.remove();
+    artwork.src = manga.cover;
+    cover.append(artwork);
+  }
+  return cover;
+}
+
+function showResume(last) {
+  const copy = document.createElement("span");
+  const label = document.createElement("small");
+  label.textContent = "Continue reading";
+  const title = document.createElement("strong");
+  title.textContent = last.manga.title;
+  const detail = document.createElement("span");
+  detail.textContent = last.chapter.label;
+  copy.append(label, title, detail);
+  resume.replaceChildren(makeCover(last.manga, true), copy);
+  resume.onclick = () => {
+    history.pushState({ kind: "chapters", manga: last.manga }, "");
+    navigate({ kind: "reader", ...last });
+  };
+}
+
+function showManga(manga) {
+  const statuses = { ongoing: "Ongoing", completed: "Completed", hiatus: "On hiatus", cancelled: "Cancelled" };
+  byId("manga-cover").replaceChildren(makeCover(manga, true));
+  byId("manga-title").textContent = manga.title;
+  byId("manga-meta").textContent = ["MangaDex", statuses[manga.status]].filter(Boolean).join(" · ");
+  byId("synopsis").hidden = !manga.description;
+  byId("synopsis").open = false;
+  byId("manga-description").textContent = manga.description || "";
+  updateLibraryButton(manga);
+}
+
+function showLibrary() {
+  const library = savedLibrary().sort((a, b) => a.title.localeCompare(b.title));
+  const filter = libraryQuery.value.trim().toLocaleLowerCase();
+  const matches = library.filter(manga => manga.title.toLocaleLowerCase().includes(filter));
+  byId("library-filter").hidden = !library.length;
+  results.replaceChildren(...matches.map(manga => makeResult(manga, view)));
+  if (!library.length) setStatus("Add manga from Browse to build your library.");
+  else setStatus(matches.length ? "" : "No titles match your search.");
 }
 
 function setStatus(message = "", action) {
@@ -108,11 +169,18 @@ function clearScreen() {
 function show(state) {
   clearScreen();
   view = state;
+  document.body.dataset.view = state.kind;
   const searching = state.kind === "search";
   const reading = state.kind === "reader";
   const chapters = state.kind === "chapters";
   const home = !reading && !chapters;
   byId("search").hidden = !searching;
+  byId("manga-details").hidden = !chapters;
+  byId("library-filter").hidden = true;
+  byId("brand").hidden = !home;
+  byId("results-bar").hidden = !searching && !chapters;
+  byId("reset-search").hidden = !searching || !state.query;
+  heading.hidden = chapters;
   back.hidden = home;
   tabs.hidden = !home;
   for (const tab of tabs.children) {
@@ -120,30 +188,24 @@ function show(state) {
     else tab.removeAttribute("aria-current");
   }
   reader.hidden = !reading;
-  saveManga.hidden = !chapters;
+  startReading.hidden = true;
   resume.hidden = true;
+  results.className = `results ${searching || state.kind === "library" ? "cover-grid" : "chapter-list"}`;
 
   if (searching || state.kind === "library") {
     const last = savedProgress().last;
     resume.hidden = !last;
-    if (last) {
-      resume.textContent = `Continue ${last.manga.title} · ${last.chapter.label}`;
-      resume.onclick = () => {
-        history.pushState({ kind: "chapters", manga: last.manga }, "");
-        navigate({ kind: "reader", ...last });
-      };
-    }
+    if (last) showResume(last);
   }
 
   if (searching) {
-    heading.textContent = "Rustayomi";
+    heading.textContent = "Browse";
+    byId("results-heading").textContent = state.query ? "Search results" : "Popular on MangaDex";
     title.value = state.query;
-    if (state.query) list(0);
+    list(0);
   } else if (state.kind === "library") {
     heading.textContent = "Library";
-    const library = savedLibrary().sort((a, b) => a.title.localeCompare(b.title));
-    results.append(...library.map(entry => makeResult(entry, state)));
-    if (!library.length) setStatus("Open a manga in Browse to add it to your library.");
+    showLibrary();
   } else if (state.kind === "downloads") {
     heading.textContent = "Downloads";
     showDownloads();
@@ -154,8 +216,8 @@ function show(state) {
     updateControls();
     openChapter();
   } else {
-    heading.textContent = state.manga.title;
-    updateLibraryButton(state.manga);
+    byId("results-heading").textContent = "Chapters";
+    showManga(state.manga);
     list(0);
   }
 }
@@ -170,25 +232,36 @@ function makeResult(entry, state) {
   const button = document.createElement("button");
   button.type = "button";
   if (state.kind === "search" || state.kind === "library") {
-    button.textContent = entry.title;
+    button.className = "manga-card";
+    const name = document.createElement("span");
+    name.className = "card-title";
+    name.textContent = entry.title;
+    button.append(makeCover(entry), name);
     button.onclick = () => navigate({ kind: "chapters", manga: entry });
   } else {
     row.className = "chapter-row";
-    const labels = state.kind === "downloads" ? [state.manga.title, entry.label] : [entry.label];
-    if (entry.title) labels.push(entry.title);
-    button.textContent = labels.join(" · ");
+    button.className = "chapter-open";
+    const offlineList = state.kind === "downloads";
+    if (offlineList) button.append(makeCover(state.manga));
+    const copy = document.createElement("span");
+    const name = document.createElement("strong");
+    name.textContent = offlineList ? state.manga.title : entry.label;
+    copy.append(name);
     const saved = savedProgress();
     const page = saved.chapters[entry.id];
     const read = saved.finished?.[entry.id];
-    if (read || Number.isInteger(page)) {
+    const info = [offlineList && entry.label, entry.title, read ? "Read" : Number.isInteger(page) && `Page ${page + 1}`].filter(Boolean);
+    if (info.length) {
       const progress = document.createElement("small");
-      progress.textContent = read ? "Read" : `Resume at page ${page + 1}`;
-      button.append(progress);
+      progress.textContent = info.join(" · ");
+      copy.append(progress);
     }
+    button.append(copy);
     button.onclick = () => navigate({ kind: "reader", manga: state.manga, chapter: entry });
     row.append(button);
     const download = document.createElement("button");
     download.type = "button";
+    download.className = "chapter-action";
     downloadButtons.set(entry.id, { button: download, manga: state.manga, chapter: entry });
     updateDownloadButton(entry.id);
     row.append(download);
@@ -203,7 +276,7 @@ async function list(offset) {
   const state = view;
   const searching = state.kind === "search";
   more.hidden = true;
-  setStatus(searching ? "Searching MangaDex…" : "Loading chapters…");
+  setStatus(searching ? "Loading manga…" : "Loading chapters…");
   try {
     if (!searching) await downloadsReady;
     if (token !== requestId) return;
@@ -217,7 +290,8 @@ async function list(offset) {
       more.hidden = false;
       more.onclick = () => list(response.next);
     }
-    const empty = searching ? "No matching manga found." : "No readable English chapters found.";
+    const empty = searching && !state.query ? "MangaDex returned no manga." :
+      searching ? "No matching manga found." : "No readable English chapters found.";
     setStatus(!results.children.length && response.next === null ? empty : "");
   } catch (error) {
     if (token !== requestId) return;
@@ -234,6 +308,14 @@ async function list(offset) {
 }
 
 function appendChapters(entries, state) {
+  if (entries.length && startReading.hidden) {
+    const last = savedProgress().last;
+    const resumeChapter = last?.manga.id === state.manga.id && entries.find(entry => entry.id === last.chapter.id);
+    const chapter = resumeChapter || entries[0];
+    startReading.textContent = resumeChapter ? "Continue reading" : "Start reading";
+    startReading.onclick = () => navigate({ kind: "reader", manga: state.manga, chapter });
+    startReading.hidden = false;
+  }
   for (const entry of entries) {
     if (listedChapters.has(entry.id)) continue;
     listedChapters.add(entry.id);
@@ -285,6 +367,7 @@ function updateDownloadButton(id) {
   button.textContent = active || (downloaded ? "Delete" : "Download");
   button.setAttribute("aria-label", `${active || label}: ${manga.title}, ${chapter.label}`);
   button.disabled = Boolean(active);
+  button.classList.toggle("downloaded", downloaded);
   button.onclick = downloaded ? () => removeDownload(id) : () => queueDownload(manga, chapter);
 }
 
@@ -371,6 +454,10 @@ function updateControls() {
   previous.disabled = loading || currentPage <= 0;
   next.disabled = loading || currentPage + 1 >= pageCount;
   byId("page-number").textContent = pageCount ? `${currentPage + 1} / ${pageCount}` : "";
+  const progress = byId("reader-progress");
+  progress.hidden = !pageCount;
+  progress.max = pageCount || 1;
+  progress.value = pageCount ? currentPage + 1 : 0;
 }
 
 async function loadPage(page) {
@@ -407,13 +494,19 @@ async function loadPage(page) {
   }
 }
 
-byId("search-form").addEventListener("submit", event => {
-  event.preventDefault();
-  const query = title.value.trim();
+function browse(query) {
   browseQuery = query;
   history.replaceState({ kind: "search", query }, "");
   show(history.state);
+}
+
+byId("search-form").addEventListener("submit", event => {
+  event.preventDefault();
+  title.blur();
+  browse(title.value.trim());
 });
+byId("reset-search").onclick = () => browse("");
+libraryQuery.addEventListener("input", showLibrary);
 for (const tab of tabs.children) {
   tab.onclick = () => {
     const kind = tab.dataset.view;

@@ -1,0 +1,269 @@
+use std::{
+    collections::{BTreeMap, VecDeque},
+    sync::Mutex,
+    time::{Duration, Instant},
+};
+
+use reqwest::{Client, StatusCode, Url};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use uuid::Uuid;
+
+pub type Result<T> = std::result::Result<T, String>;
+
+const API: &str = "https://api.mangadex.org";
+const REPORT: &str = "https://api.mangadex.network/report";
+const MAX_IMAGE_BYTES: usize = 24 * 1024 * 1024;
+
+pub struct MangaDex {
+    http: Client,
+    pages: Mutex<VecDeque<(String, Vec<Url>)>>,
+}
+
+#[derive(Serialize)]
+pub struct Listing<T> {
+    entries: Vec<T>,
+    next: Option<u32>,
+}
+
+#[derive(Serialize)]
+pub struct Manga {
+    id: String,
+    title: String,
+}
+
+#[derive(Serialize)]
+pub struct Chapter {
+    id: String,
+    label: String,
+    title: String,
+}
+
+#[derive(Deserialize)]
+struct ApiList<T> {
+    data: Vec<Record<T>>,
+    total: u32,
+}
+
+#[derive(Deserialize)]
+struct Record<T> {
+    id: String,
+    attributes: T,
+}
+
+#[derive(Deserialize)]
+struct MangaAttributes {
+    title: BTreeMap<String, String>,
+    #[serde(rename = "altTitles", default)]
+    alt_titles: Vec<BTreeMap<String, String>>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ChapterAttributes {
+    chapter: Option<String>,
+    title: Option<String>,
+    external_url: Option<String>,
+    pages: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AtHome {
+    base_url: String,
+    chapter: PageList,
+}
+
+#[derive(Deserialize)]
+struct PageList {
+    hash: String,
+    data: Vec<String>,
+}
+
+#[derive(Serialize)]
+struct ImageReport<'a> {
+    url: &'a str,
+    success: bool,
+    cached: bool,
+    bytes: usize,
+    duration: u64,
+}
+
+impl MangaDex {
+    pub fn new() -> reqwest::Result<Self> {
+        let http = Client::builder()
+            .user_agent(concat!("Rustayomi/", env!("CARGO_PKG_VERSION"), " (https://github.com/CerberusRev/Rustayomi)"))
+            .https_only(true)
+            .connect_timeout(Duration::from_secs(10))
+            .timeout(Duration::from_secs(25))
+            .build()?;
+        Ok(Self { http, pages: Mutex::new(VecDeque::new()) })
+    }
+
+    pub async fn search(&self, title: &str, offset: u32) -> Result<Listing<Manga>> {
+        let title = title.trim();
+        if title.is_empty() || title.chars().count() > 200 {
+            return Err("Enter a manga title between 1 and 200 characters.".into());
+        }
+        let response: ApiList<MangaAttributes> = self
+            .json(self.http.get(format!("{API}/manga")).query(&[
+                ("title", title),
+                ("limit", "20"),
+                ("offset", &offset.to_string()),
+                ("order[relevance]", "desc"),
+                ("contentRating[]", "safe"),
+                ("contentRating[]", "suggestive"),
+                ("availableTranslatedLanguage[]", "en"),
+            ]))
+            .await?;
+        let next = next_offset(offset, response.data.len(), response.total);
+        let entries = response.data.into_iter().map(|record| {
+            let attrs = record.attributes;
+            let title = attrs.title.get("en")
+                .or_else(|| attrs.alt_titles.iter().find_map(|titles| titles.get("en")))
+                .or_else(|| attrs.title.values().next())
+                .cloned()
+                .unwrap_or_else(|| "Untitled".into());
+            Manga { id: record.id, title }
+        }).collect();
+        Ok(Listing { entries, next })
+    }
+
+    pub async fn chapters(&self, manga_id: &str, offset: u32) -> Result<Listing<Chapter>> {
+        let id = parse_id(manga_id)?;
+        let response: ApiList<ChapterAttributes> = self
+            .json(self.http.get(format!("{API}/manga/{id}/feed")).query(&[
+                ("translatedLanguage[]", "en"),
+                ("includeExternalUrl", "0"),
+                ("contentRating[]", "safe"),
+                ("contentRating[]", "suggestive"),
+                ("order[volume]", "asc"),
+                ("order[chapter]", "asc"),
+                ("limit", "50"),
+                ("offset", &offset.to_string()),
+            ]))
+            .await?;
+        let next = next_offset(offset, response.data.len(), response.total);
+        let entries = response.data.into_iter()
+            .filter(|record| record.attributes.external_url.is_none() && record.attributes.pages > 0)
+            .map(|record| Chapter {
+                id: record.id,
+                label: record.attributes.chapter.map_or_else(
+                    || "Oneshot".into(),
+                    |number| format!("Chapter {number}"),
+                ),
+                title: record.attributes.title.unwrap_or_default(),
+            }).collect();
+        Ok(Listing { entries, next })
+    }
+
+    pub async fn open_chapter(&self, chapter_id: &str) -> Result<usize> {
+        let id = parse_id(chapter_id)?;
+        let response: AtHome = self
+            .json(self.http.get(format!("{API}/at-home/server/{id}")).query(&[("forcePort443", true)]))
+            .await?;
+        let base = Url::parse(&response.base_url).map_err(|_| "MangaDex returned an invalid page server.")?;
+        if base.scheme() != "https" || base.host_str().is_none() || base.port_or_known_default() != Some(443)
+            || !base.username().is_empty() || base.password().is_some() {
+            return Err("MangaDex returned an invalid page server.".into());
+        }
+        let urls: Vec<Url> = response.chapter.data.iter()
+            .map(|file| page_url(&base, &response.chapter.hash, file))
+            .collect::<Result<_>>()?;
+        let count = urls.len();
+        if count == 0 {
+            return Err("MangaDex has no pages for this chapter.".into());
+        }
+        let mut chapters = self.pages.lock().map_err(|_| "Could not open chapter.")?;
+        chapters.retain(|(key, _)| key != chapter_id);
+        chapters.push_front((chapter_id.into(), urls));
+        chapters.truncate(4);
+        Ok(count)
+    }
+
+    pub async fn image(&self, chapter_id: &str, page: usize) -> Result<Vec<u8>> {
+        let url = self.pages.lock().map_err(|_| "Could not load page.")?
+            .iter().find(|(key, _)| key == chapter_id)
+            .and_then(|(_, urls)| urls.get(page)).cloned().ok_or("Page is unavailable.")?;
+        let start = Instant::now();
+        let mut cached = false;
+        let result = self.download_image(&url, &mut cached).await;
+        if !url.host_str().is_some_and(|host| host == "mangadex.org" || host.ends_with(".mangadex.org")) {
+            let request = self.http.post(REPORT).timeout(Duration::from_secs(4)).json(&ImageReport {
+                url: url.as_str(),
+                success: result.is_ok(),
+                cached,
+                bytes: result.as_ref().map_or(0, Vec::len),
+                duration: start.elapsed().as_millis() as u64,
+            });
+            tauri::async_runtime::spawn(async move { let _ = request.send().await; });
+        }
+        result
+    }
+
+    async fn download_image(&self, url: &Url, cached: &mut bool) -> Result<Vec<u8>> {
+        let mut response = self.http.get(url.clone()).send().await.map_err(request_error)?;
+        check_status(response.status())?;
+        *cached = response.headers().get("x-cache").and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.starts_with("HIT"));
+        let image = response.headers().get(reqwest::header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok()).is_some_and(|value| value.starts_with("image/"));
+        if !image {
+            return Err("The page server did not return an image.".into());
+        }
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(request_error)? {
+            if bytes.len() + chunk.len() > MAX_IMAGE_BYTES {
+                return Err("This page exceeds the reader's image size limit.".into());
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        if bytes.is_empty() {
+            return Err("The page server returned an empty image.".into());
+        }
+        Ok(bytes)
+    }
+
+    async fn json<T: DeserializeOwned>(&self, request: reqwest::RequestBuilder) -> Result<T> {
+        let response = request.send().await.map_err(request_error)?;
+        check_status(response.status())?;
+        response.json().await.map_err(|_| "MangaDex returned an unexpected response.".into())
+    }
+}
+
+fn parse_id(value: &str) -> Result<Uuid> {
+    Uuid::parse_str(value).map_err(|_| "Invalid MangaDex ID.".into())
+}
+
+fn next_offset(offset: u32, received: usize, total: u32) -> Option<u32> {
+    let next = offset.saturating_add(received as u32);
+    (received > 0 && next < total && next < 10_000).then_some(next)
+}
+
+fn page_url(base: &Url, hash: &str, file: &str) -> Result<Url> {
+    if [hash, file].iter().any(|part| part.is_empty() || matches!(*part, "." | "..")) {
+        return Err("MangaDex returned an invalid page path.".into());
+    }
+    let mut url = base.clone();
+    url.set_query(None);
+    url.set_fragment(None);
+    url.path_segments_mut().map_err(|_| "Invalid page server.")?
+        .pop_if_empty().extend(["data", hash, file]);
+    Ok(url)
+}
+
+fn check_status(status: StatusCode) -> Result<()> {
+    match status {
+        StatusCode::TOO_MANY_REQUESTS => Err("MangaDex is rate limiting requests. Wait a moment and try again.".into()),
+        StatusCode::NOT_FOUND => Err("This content is no longer available on MangaDex.".into()),
+        _ if status.is_success() => Ok(()),
+        _ => Err(format!("MangaDex request failed ({status}).")),
+    }
+}
+
+fn request_error(error: reqwest::Error) -> String {
+    if error.is_timeout() {
+        "MangaDex took too long to respond. Try again.".into()
+    } else {
+        "Could not reach MangaDex. Check your connection and try again.".into()
+    }
+}

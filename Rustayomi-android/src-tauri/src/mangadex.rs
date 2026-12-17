@@ -25,15 +25,15 @@ pub struct Listing<T> {
     next: Option<u32>,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 pub struct Manga {
     id: String,
     title: String,
 }
 
-#[derive(Serialize)]
+#[derive(Deserialize, Serialize)]
 pub struct Chapter {
-    id: String,
+    pub(crate) id: String,
     label: String,
     title: String,
 }
@@ -157,6 +157,16 @@ impl MangaDex {
     }
 
     pub async fn open_chapter(&self, chapter_id: &str) -> Result<usize> {
+        let urls = self.chapter_urls(chapter_id).await?;
+        let count = urls.len();
+        let mut chapters = self.pages.lock().map_err(|_| "Could not open chapter.")?;
+        chapters.retain(|(key, _)| key != chapter_id);
+        chapters.push_front((chapter_id.into(), urls));
+        chapters.truncate(4);
+        Ok(count)
+    }
+
+    pub(crate) async fn chapter_urls(&self, chapter_id: &str) -> Result<Vec<Url>> {
         let id = parse_id(chapter_id)?;
         let response: AtHome = self
             .json(self.http.get(format!("{API}/at-home/server/{id}")).query(&[("forcePort443", true)]))
@@ -169,24 +179,23 @@ impl MangaDex {
         let urls: Vec<Url> = response.chapter.data.iter()
             .map(|file| page_url(&base, &response.chapter.hash, file))
             .collect::<Result<_>>()?;
-        let count = urls.len();
-        if count == 0 {
+        if urls.is_empty() {
             return Err("MangaDex has no pages for this chapter.".into());
         }
-        let mut chapters = self.pages.lock().map_err(|_| "Could not open chapter.")?;
-        chapters.retain(|(key, _)| key != chapter_id);
-        chapters.push_front((chapter_id.into(), urls));
-        chapters.truncate(4);
-        Ok(count)
+        Ok(urls)
     }
 
     pub async fn image(&self, chapter_id: &str, page: usize) -> Result<Vec<u8>> {
         let url = self.pages.lock().map_err(|_| "Could not load page.")?
             .iter().find(|(key, _)| key == chapter_id)
             .and_then(|(_, urls)| urls.get(page)).cloned().ok_or("Page is unavailable.")?;
+        self.fetch_image(&url).await
+    }
+
+    pub(crate) async fn fetch_image(&self, url: &Url) -> Result<Vec<u8>> {
         let start = Instant::now();
         let mut cached = false;
-        let result = self.download_image(&url, &mut cached).await;
+        let result = self.download_image(url, &mut cached).await;
         if !url.host_str().is_some_and(|host| host == "mangadex.org" || host.ends_with(".mangadex.org")) {
             let request = self.http.post(REPORT).timeout(Duration::from_secs(4)).json(&ImageReport {
                 url: url.as_str(),
@@ -230,7 +239,7 @@ impl MangaDex {
     }
 }
 
-fn parse_id(value: &str) -> Result<Uuid> {
+pub(crate) fn parse_id(value: &str) -> Result<Uuid> {
     Uuid::parse_str(value).map_err(|_| "Invalid MangaDex ID.".into())
 }
 

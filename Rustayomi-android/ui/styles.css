@@ -49,13 +49,19 @@ button {
 
 button:disabled { opacity: .5; }
 :focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
-#resume { margin-top: .8rem; text-align: start; }
+#resume, #save-manga { margin-top: .8rem; text-align: start; }
+#home-tabs { position: static; justify-content: flex-start; margin-bottom: .6rem; }
+#home-tabs button:not([aria-current]) { background: var(--panel); color: inherit; }
+#download-status { color: var(--muted); margin: .75rem 0; }
 #status { color: var(--muted); margin: .75rem 0; }
 #status:empty { display: none; }
 #results { list-style: none; margin: .75rem 0; padding: 0; }
 #results:empty { display: none; }
 #results button { width: 100%; text-align: start; background: var(--panel); color: inherit; margin-bottom: .4rem; }
 #results button small { display: block; color: var(--muted); margin-top: .2rem; }
+#results .chapter-row { display: flex; gap: .4rem; }
+#results .chapter-row > :first-child { min-width: 0; overflow-wrap: anywhere; }
+#results .chapter-row > :last-child { flex: none; width: auto; text-align: center; }
 #reader img { display: block; width: 100%; height: auto; max-height: 80vh; object-fit: contain; }
 #reader img:not([src]) { display: none; }
 

@@ -1,4 +1,11 @@
 import { setupExtensions } from "./extensions.js";
+import {
+  applyAppSettings,
+  DEFAULT_APP_SETTINGS,
+  loadAppSettings,
+  saveAppSettings,
+  setupSettings,
+} from "./settings.js";
 
 const byId = id => document.getElementById(id);
 const invoke = (command, args) => window.__TAURI__.core.invoke(command, args);
@@ -62,7 +69,9 @@ const coverObserver = new IntersectionObserver(entries => {
   }
 }, { rootMargin: "180px" });
 
-let view = { kind: "library" };
+let appSettings = loadAppSettings();
+applyAppSettings(appSettings);
+let view = { kind: appSettings.startTab || "library" };
 let requestId = 0;
 let pageCount = 0;
 let currentPage = 0;
@@ -194,10 +203,12 @@ function syncLibraryEntry(manga) {
 }
 
 function storeProgress(manga, chapter, page) {
+  if (appSettings.incognitoMode) return;
   const state = savedProgress();
   state.last = { manga, chapter };
   state.chapters[chapter.id] = page;
-  if (page + 1 === pageCount) {
+  const completed = pageCount > 0 && page + 1 === pageCount;
+  if (completed) {
     state.finished[chapter.id] = true;
   }
   const entry = {
@@ -213,6 +224,9 @@ function storeProgress(manga, chapter, page) {
   ].slice(0, 80);
   if (!writeStorage(progressKey, state)) {
     setStatus("Could not save your reading progress.");
+  }
+  if (completed && appSettings.autoDeleteAfterRead && isDownloaded(chapter.id)) {
+    deleteDownload(chapter.id, true);
   }
 }
 
@@ -397,6 +411,9 @@ function loadCover(element, manga) {
 
 function formatRelativeTime(timestamp) {
   if (!timestamp) return "";
+  if (appSettings.dateStyle === "short") {
+    return new Date(timestamp).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  }
   const deltaSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
   if (deltaSec < 60) return "Just now";
   const mins = Math.floor(deltaSec / 60);
@@ -657,9 +674,9 @@ function renderLibrary() {
 
   for (const { manga, stats } of filtered) {
     results.append(mangaTile(manga, {
-      showResume: true,
-      unreadCount: stats.unreadCount,
-      downloadedCount: stats.downloadedCount,
+      showResume: appSettings.showCoverResume,
+      unreadCount: appSettings.showUnreadBadge ? stats.unreadCount : null,
+      downloadedCount: appSettings.showDownloadedBadge ? stats.downloadedCount : 0,
     }));
   }
 
@@ -1029,7 +1046,7 @@ function queueDownload(manga, chapter) {
       if (transfers.get(id) === job) transfers.delete(id);
       updateTransfer(id);
       refreshDownloadViews();
-      showToast(`Downloaded ${chapter.label}`);
+      if (appSettings.downloadToasts) showToast(`Downloaded ${chapter.label}`);
     } catch (error) {
       if (job.cancelled || transfers.get(id) !== job) return;
       const msg = String(error);
@@ -1043,12 +1060,15 @@ function queueDownload(manga, chapter) {
       job.error = msg;
       updateTransfer(id);
       refreshDownloadViews();
-      showToast(`${chapter.label} failed: ${msg}`, true);
+      if (appSettings.downloadToasts) showToast(`${chapter.label} failed: ${msg}`, true);
     }
   })();
 }
 
-async function deleteDownload(id) {
+async function deleteDownload(id, silent = false) {
+  if (!silent && appSettings.confirmDeleteDownload && !window.confirm("Delete this downloaded chapter?")) {
+    return;
+  }
   const existing = downloads.find(item => item.chapter.id === id);
   transfers.set(id, {
     manga: existing?.manga,
@@ -1249,7 +1269,7 @@ function chapterRow({ manga, chapter }, showMangaTitle) {
   const page = saved.chapters[chapter.id];
   const isChapterView = !showMangaTitle && view.kind === "chapters";
   const isSelected = isChapterView && selectionMode && selectedChapterIds.has(chapter.id);
-  const isNew = isChapterView && !finished && newChapterIdSet(manga.id).has(chapter.id);
+  const isNew = isChapterView && appSettings.showNewChapterTag && !finished && newChapterIdSet(manga.id).has(chapter.id);
 
   const row = document.createElement("li");
   row.className = [
@@ -1480,7 +1500,7 @@ async function loadBrowse(page) {
     for (const entry of listing.entries) {
       results.append(mangaTile(entry, {
         showResume: false,
-        inLibraryBadge: savedIds.has(entry.id),
+        inLibraryBadge: appSettings.showInLibraryBadge && savedIds.has(entry.id),
       }));
     }
     setStatus(results.children.length ? "" : "No manga found.");
@@ -1540,11 +1560,13 @@ function show(state) {
   const isChapters = state.kind === "chapters";
   const isDownloads = state.kind === "downloads";
   const isReader = state.kind === "reader";
+  const isSettings = state.kind === "settings";
+  const isSettingsRoot = isSettings && !state.category;
   const isHome = isLibrary || isRecents || isBrowseHub;
 
   byId("back").hidden = isHome;
-  byId("large-title-wrap").hidden = !isHome;
-  byId("compact-title-wrap").hidden = isHome || isChapters;
+  byId("large-title-wrap").hidden = !isHome && !isSettingsRoot;
+  byId("compact-title-wrap").hidden = isHome || isChapters || isSettingsRoot;
 
   if (isHome) {
     byId("heading").textContent = {
@@ -1552,6 +1574,11 @@ function show(state) {
       recents: "Recents",
       "browse-hub": "Browse",
     }[state.kind] || "Rustayomi";
+  } else if (isSettingsRoot) {
+    byId("heading").textContent = "Settings";
+  } else if (isSettings) {
+    byId("compact-title").textContent = settingsApi.categoryTitle(state.category);
+    byId("compact-subtitle").textContent = "Settings";
   } else if (isReader) {
     byId("compact-title").textContent = state.chapter.label;
     byId("compact-subtitle").textContent = state.manga?.title || "";
@@ -1565,6 +1592,7 @@ function show(state) {
 
   byId("library-filter-btn").hidden = !isLibrary;
   byId("reader-settings-btn").hidden = !isReader;
+  byId("settings-help-btn").hidden = !isSettingsRoot;
   const activeWebviewSource = isSourceBrowse
     ? { source: state.source, url: null, reload: () => loadBrowse(1) }
     : (isChapters && state.manga?.source ? { source: state.manga.source, url: state.manga.url, reload: () => loadChapters(state.manga) } : null);
@@ -1573,7 +1601,7 @@ function show(state) {
     ? () => launchWebView(activeWebviewSource.source, activeWebviewSource.url, activeWebviewSource.reload)
     : null;
   byId("repos-btn").hidden = !isBrowseHub;
-  byId("overflow-btn").hidden = isReader;
+  byId("overflow-btn").hidden = isReader || isSettings;
   byId("menu-display-item").hidden = !isLibrary;
   byId("menu-clear-history").hidden = !isRecents;
 
@@ -1581,6 +1609,7 @@ function show(state) {
   byId("library-empty").hidden = true;
   byId("recents-controls").hidden = !isRecents;
   byId("browse-hub").hidden = !isBrowseHub;
+  byId("settings-view").hidden = !isSettings;
   byId("source-search").hidden = !isSourceBrowse;
   byId("manga-details").hidden = !isChapters;
   byId("results-bar").hidden = !isChapters;
@@ -1592,7 +1621,7 @@ function show(state) {
   byId("reader").hidden = !isReader;
   moreManga.hidden = true;
 
-  results.hidden = isBrowseHub || isReader;
+  results.hidden = isBrowseHub || isReader || isSettings;
   results.className = isSourceBrowse ? "results cover-grid" : "results clean-list";
 
   tabs.hidden = !isHome;
@@ -1614,6 +1643,9 @@ function show(state) {
   if (isBrowseHub) {
     extensionsApi.openBrowse(state.tab);
   }
+  if (isSettings) {
+    settingsApi.open(state.category || null);
+  }
   if (isSourceBrowse) {
     sourceQuery.value = state.query || "";
     sourceQuery.placeholder = `Search ${state.source?.name || "source"}`;
@@ -1628,6 +1660,9 @@ function show(state) {
     loadDownloads();
   }
   if (isReader) {
+    if (appSettings.hideReaderControlsOnOpen) {
+      document.body.classList.add("reader-chrome-hidden");
+    }
     pageCount = 0;
     currentPage = 0;
     openChapter();
@@ -2135,6 +2170,122 @@ byId("selection-download").onclick = () => {
   queueBulkDownloads(items);
 };
 
+const settingsApi = setupSettings({
+  invoke,
+  navigate,
+  openSheet,
+  showToast,
+  getAppSettings: () => appSettings,
+  setAppSettings: next => {
+    appSettings = { ...DEFAULT_APP_SETTINGS, ...next };
+    saveAppSettings(appSettings);
+    applyAppSettings(appSettings);
+  },
+  getLibraryPrefs: () => prefs,
+  setLibraryDisplay: display => {
+    prefs.display = display;
+    savePrefs();
+  },
+  getReaderPrefs: () => readerPrefs,
+  updateDefaultReaderPrefs: patch => {
+    readerPrefs.defaults = { ...readerPrefs.defaults, ...patch };
+    saveReaderPrefs();
+  },
+  resetPerSeriesReaderPrefs: () => {
+    readerPrefs.perManga = {};
+    saveReaderPrefs();
+  },
+  getAppStats: () => ({
+    libraryCount: savedLibrary().length,
+    downloadedChapters: downloads.length,
+    activeDownloads: activeDownloadEntries().length,
+    historyCount: savedProgress().history.length,
+    repositories: readStorage("rustayomi.extensionRepositories", []).length,
+  }),
+  clearHistory: () => {
+    const state = savedProgress();
+    state.history = [];
+    state.last = null;
+    writeStorage(progressKey, state);
+  },
+  clearCoverCache: () => {
+    for (const url of coverCache.values()) URL.revokeObjectURL(url);
+    coverCache.clear();
+  },
+  deleteAllDownloads: async () => {
+    const items = [...downloads];
+    for (const { chapter } of items) {
+      await deleteDownload(chapter.id, true);
+    }
+    if (items.length) showToast(`Deleted ${items.length} download${items.length === 1 ? "" : "s"}`);
+  },
+  createBackup: async () => {
+    const payload = JSON.stringify({
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      library: savedLibrary(),
+      progress: savedProgress(),
+      mangaMeta: savedMeta(),
+      uiPrefs: prefs,
+      readerPrefs,
+      appSettings,
+      repositories: readStorage("rustayomi.extensionRepositories", []),
+    }, null, 2);
+    try {
+      await invoke("save_backup", { payload });
+      showToast("Saved local backup on device");
+    } catch (error) {
+      showToast(String(error), true);
+    }
+  },
+  restoreLocalBackup: async () => {
+    try {
+      const text = await invoke("load_backup");
+      applyBackupPayload(text);
+    } catch (error) {
+      showToast(String(error), true);
+    }
+  },
+  applyBackupJson: text => applyBackupPayload(text),
+  resetAllSettings: () => {
+    appSettings = { ...DEFAULT_APP_SETTINGS };
+    saveAppSettings(appSettings);
+    applyAppSettings(appSettings);
+    prefs = { sort: "title", asc: true, display: "comfortable", filters: { downloaded: false, unread: false, started: false } };
+    savePrefs();
+    readerPrefs = { defaults: { mode: "long-strip", scale: "fit-screen", zoom: 100 }, perManga: {} };
+    saveReaderPrefs();
+  },
+});
+
+function applyBackupPayload(rawText) {
+  const data = JSON.parse(rawText);
+  if (!data || typeof data !== "object") throw new Error("Invalid backup file.");
+  if (Array.isArray(data.library)) writeStorage(libraryKey, data.library);
+  if (data.progress && typeof data.progress === "object") writeStorage(progressKey, data.progress);
+  if (data.mangaMeta && typeof data.mangaMeta === "object") writeStorage(metaKey, data.mangaMeta);
+  if (Array.isArray(data.repositories)) writeStorage("rustayomi.extensionRepositories", data.repositories);
+  if (data.uiPrefs && typeof data.uiPrefs === "object") {
+    prefs = { ...prefs, ...data.uiPrefs };
+    savePrefs();
+  }
+  if (data.readerPrefs && typeof data.readerPrefs === "object") {
+    readerPrefs = {
+      defaults: { ...readerPrefs.defaults, ...(data.readerPrefs.defaults || {}) },
+      perManga: data.readerPrefs.perManga || {},
+    };
+    saveReaderPrefs();
+  }
+  if (data.appSettings && typeof data.appSettings === "object") {
+    appSettings = { ...DEFAULT_APP_SETTINGS, ...data.appSettings };
+    saveAppSettings(appSettings);
+    applyAppSettings(appSettings);
+  }
+  showToast("Backup restored successfully");
+}
+
+byId("settings-help-btn").onclick = () => navigate({ kind: "settings", category: "about" });
+
 overflowBtn.onclick = event => {
   event.stopPropagation();
   const nextHidden = !overflowMenu.hidden;
@@ -2146,7 +2297,8 @@ overflowMenu.onclick = event => {
   const action = event.target.closest("[data-menu]")?.dataset.menu;
   if (!action) return;
   closeMenu();
-  if (action === "downloads") navigate({ kind: "downloads" });
+  if (action === "settings") navigate({ kind: "settings", category: null });
+  else if (action === "downloads") navigate({ kind: "downloads" });
   else if (action === "repos") openSheet("repos-sheet");
   else if (action === "display") openSheet("library-sheet");
   else if (action === "clear-history") {
@@ -2226,7 +2378,7 @@ byId("reader-slider").addEventListener("change", event => {
 function handleReaderTap(event, allowEdgeTurn) {
   if (view.kind !== "reader") return;
   const now = Date.now();
-  if (now - lastTapTime < 280) {
+  if (appSettings.doubleTapZoom && now - lastTapTime < 280) {
     lastTapTime = 0;
     clearTimeout(tapToggleTimer);
     toggleDoubleTapZoom();
@@ -2239,7 +2391,7 @@ function handleReaderTap(event, allowEdgeTurn) {
 
   clearTimeout(tapToggleTimer);
   tapToggleTimer = setTimeout(() => {
-    if (allowEdgeTurn && cfg.zoom === 100) {
+    if (allowEdgeTurn && appSettings.tapEdgeTurn && cfg.zoom === 100) {
       if (ratio < 0.28) {
         const target = cfg.mode === "rtl" ? currentPage + 1 : currentPage - 1;
         if (target >= 0 && target < pageCount) { goToPage(target); return; }
@@ -2249,7 +2401,7 @@ function handleReaderTap(event, allowEdgeTurn) {
       }
     }
     document.body.classList.toggle("reader-chrome-hidden");
-  }, 220);
+  }, appSettings.doubleTapZoom ? 220 : 0);
 }
 
 const readerStage = byId("reader-stage");

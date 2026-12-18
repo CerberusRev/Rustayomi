@@ -35,11 +35,15 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           <span>Repos</span>
         </button>
+        <button id="settings-help-btn" class="icon-btn" type="button" aria-label="Help and about" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="currentColor" opacity="0.9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.7 1.1c0 1.4-1.5 1.8-2 2.4-.2.3-.3.6-.3 1.1m0 3.1h.01" fill="none" stroke="#141122" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
         <div class="menu-anchor">
           <button id="overflow-btn" class="icon-btn" type="button" aria-label="More options" aria-haspopup="menu" aria-expanded="false">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="19" r="1.7" fill="currentColor"/></svg>
           </button>
           <div id="overflow-menu" class="popup-menu" role="menu" hidden>
+            <button type="button" role="menuitem" data-menu="settings">Settings</button>
             <button type="button" role="menuitem" data-menu="downloads">Downloads</button>
             <button type="button" role="menuitem" data-menu="repos">Extension repositories</button>
             <button type="button" role="menuitem" data-menu="display" id="menu-display-item">Library display</button>
@@ -157,6 +161,19 @@
           </div>
         </div>
       </div>
+    </section>
+
+    <!-- Settings Screen (Yokai-style) -->
+    <section id="settings-view" class="settings-view" hidden>
+      <div id="settings-search-wrap" class="pill-search settings-search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.8-3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="settings-query" type="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off">
+        <button id="settings-query-clear" class="search-clear" type="button" aria-label="Clear settings search" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <ul id="settings-list" class="settings-list"></ul>
+      <input id="backup-file-input" type="file" accept=".json,application/json" hidden>
     </section>
 
     <!-- Single Source Search -->

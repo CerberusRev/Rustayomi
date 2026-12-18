@@ -121,6 +121,29 @@ class ExtensionPlugin(private val hostActivity: Activity) : Plugin(hostActivity)
             }
             return mapOf("ok" to true)
         }
+        if (command == "clear_cookies") {
+            network.cookieJar.removeAll()
+            CookieManager.getInstance().flush()
+            return mapOf("ok" to true)
+        }
+        if (command == "clear_cache") {
+            val httpCache = File(app.cacheDir, "network_cache")
+            val freed = dirSize(httpCache) + dirSize(images)
+            runCatching { network.client.cache?.evictAll() }
+            httpCache.deleteRecursively()
+            images.deleteRecursively()
+            images.mkdirs()
+            pageCache.evictAll()
+            return mapOf("freedBytes" to freed)
+        }
+        if (command == "device_info") {
+            val cacheBytes = dirSize(File(app.cacheDir, "network_cache")) + dirSize(images)
+            return mapOf(
+                "userAgent" to network.defaultUserAgent,
+                "cacheBytes" to cacheBytes,
+                "androidSdk" to Build.VERSION.SDK_INT,
+            )
+        }
         val pkg = args.getString("packageName")
         when (command) {
             "install" -> {
@@ -378,6 +401,12 @@ class ExtensionPlugin(private val hostActivity: Activity) : Plugin(hostActivity)
 
     private fun itemId(pkg: String, source: String, url: String): String =
         UUID.nameUUIDFromBytes(listOf(pkg, source, url).joinToString("\u0000").toByteArray(UTF_8)).toString()
+
+    private fun dirSize(dir: File): Long {
+        if (!dir.exists()) return 0L
+        if (dir.isFile) return dir.length()
+        return dir.listFiles().orEmpty().sumOf { dirSize(it) }
+    }
 
     private fun imageFile(response: Response, limit: Long): Map<String, String> = response.use {
         val body = it.body

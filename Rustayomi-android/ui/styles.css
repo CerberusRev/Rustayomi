@@ -33,6 +33,73 @@
 }
 
 * { box-sizing: border-box; }
+
+/* Theme Presets & Display Modifiers */
+body.theme-blue {
+  --bg: #101624;
+  --surface: #182032;
+  --surface-container: #202a40;
+  --surface-high: #28344e;
+  --surface-highest: #334262;
+  --outline: #3c4c6e;
+  --outline-subtle: #24304a;
+  --primary: #8ab4f8;
+  --primary-strong: #74a6f7;
+  --on-primary: #0b2247;
+  --primary-container: #274372;
+  --on-primary-container: #dce9ff;
+  --badge-unread: #8ab4f8;
+  --on-badge-unread: #0b2247;
+}
+body.theme-teal {
+  --bg: #0f171c;
+  --surface: #172229;
+  --surface-container: #1f2d36;
+  --surface-high: #273842;
+  --surface-highest: #314652;
+  --outline: #3b5260;
+  --outline-subtle: #24343e;
+  --primary: #8ce6c4;
+  --primary-strong: #73deb6;
+  --on-primary: #092c20;
+  --primary-container: #1f4c3d;
+  --on-primary-container: #d8f8eb;
+  --badge-unread: #8ce6c4;
+  --on-badge-unread: #092c20;
+}
+body.theme-strawberry {
+  --bg: #1c1118;
+  --surface: #271822;
+  --surface-container: #33202d;
+  --surface-high: #3e2737;
+  --surface-highest: #4d3144;
+  --outline: #5a3a50;
+  --outline-subtle: #372231;
+  --primary: #ffb1c8;
+  --primary-strong: #ff99b8;
+  --on-primary: #461124;
+  --primary-container: #66273e;
+  --on-primary-container: #ffd9e3;
+  --badge-unread: #ffb1c8;
+  --on-badge-unread: #461124;
+}
+body.amoled-black {
+  --bg: #000000;
+  --bg-reader: #000000;
+  --surface: #0b0a12;
+  --surface-container: #161422;
+  --surface-high: #201d30;
+  --surface-highest: #2b2740;
+  --outline-subtle: #1c192a;
+}
+body.amoled-black .app-header {
+  background: linear-gradient(180deg, #000000 84%, rgba(0, 0, 0, 0.92));
+}
+body.nav-compact .nav-label { display: none; }
+body.nav-compact .tab-bar { --nav-height: 3.6rem; }
+body.grid-cols-2 .cover-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body.grid-cols-3 .cover-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body.grid-cols-4 .cover-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 [hidden] { display: none !important; }
 html, body { margin: 0; min-height: 100%; background: var(--bg); color: var(--text); }
 body { -webkit-font-smoothing: antialiased; overscroll-behavior-y: contain; }
@@ -211,9 +278,80 @@ main {
 }
 body[data-view="chapters"] main,
 body[data-view="browse"] main,
-body[data-view="downloads"] main {
+body[data-view="downloads"] main,
+body[data-view="settings"] main {
   padding-bottom: max(1.75rem, env(safe-area-inset-bottom));
 }
+
+/* Yokai Settings Screen */
+.settings-view { display: grid; gap: 0.75rem; }
+.settings-search { margin-bottom: 0.25rem; }
+.settings-list { display: grid; gap: 0.1rem; }
+.settings-cat-row {
+  display: flex;
+  align-items: center;
+  gap: 1.25rem;
+  width: 100%;
+  min-height: 3.55rem;
+  padding: 0.55rem 0.35rem;
+  border-radius: 0.85rem;
+  text-align: start;
+  transition: background-color .14s ease;
+}
+.settings-cat-row:hover, .settings-cat-row:active { background: rgba(255, 255, 255, 0.05); }
+.settings-cat-icon {
+  display: grid;
+  place-items: center;
+  width: 1.65rem;
+  height: 1.65rem;
+  flex: none;
+  color: var(--primary);
+}
+.settings-cat-icon svg { width: 1.48rem; height: 1.48rem; }
+.settings-cat-title {
+  font-size: 1.03rem;
+  font-weight: 400;
+  color: var(--text);
+}
+
+.pref-item { border-bottom: 1px solid rgba(255, 255, 255, 0.04); }
+.pref-item:last-child { border-bottom: 0; }
+.pref-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.85rem;
+  width: 100%;
+  min-height: 4rem;
+  padding: 0.75rem 0.35rem;
+  border-radius: 0.75rem;
+  text-align: start;
+}
+.pref-action:hover, .pref-action:active { background: rgba(255, 255, 255, 0.05); }
+.pref-copy {
+  display: grid;
+  gap: 0.18rem;
+  min-width: 0;
+  flex: 1;
+}
+.pref-copy strong {
+  font-size: 0.96rem;
+  font-weight: 450;
+  color: var(--text);
+}
+.pref-copy small {
+  font-size: 0.8rem;
+  line-height: 1.38;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+.pref-danger .pref-copy strong { color: var(--danger); }
+.pref-choice-block {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.8rem 0.35rem 0.95rem;
+}
+.pref-chips { gap: 0.45rem; }
 
 /* Yokai Pill Search Bar */
 .pill-search {

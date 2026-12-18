@@ -181,7 +181,11 @@ internal class InstalledExtensions(private val context: Context) {
             file.absolutePath, PackageManager.GET_CONFIGURATIONS or PackageManager.GET_META_DATA,
         ) ?: error("Could not read the extension APK manifest.")
         require(info.reqFeatures.orEmpty().any { it.name == "tachiyomi.extension" }) { "This APK is not a Tachiyomi extension." }
-        val meta = info.applicationInfo?.metaData ?: error("The APK has no extension metadata.")
+        val application = info.applicationInfo ?: error("The APK has no application manifest.")
+        require(application.minSdkVersion <= android.os.Build.VERSION.SDK_INT) {
+            "This extension requires Android API ${application.minSdkVersion} or newer."
+        }
+        val meta = application.metaData ?: error("The APK has no extension metadata.")
         val version = info.versionName ?: error("The extension has no version.")
         val abi = meta.get("tachiyomix.extensionLib")?.toString() ?: version.substringBeforeLast('.')
         require(abi in listOf("1.4", "1.6")) { "Unsupported extension API $abi." }

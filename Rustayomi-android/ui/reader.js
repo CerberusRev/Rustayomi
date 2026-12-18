@@ -354,23 +354,23 @@ function show(state) {
   currentManga = state.manga;
   document.body.dataset.view = state.kind;
   const reading = state.kind === "reader";
-  const chapters = state.kind === "chapters";
+  const chapterView = state.kind === "chapters";
   const library = state.kind === "library";
   const browsing = state.kind === "browse";
-  const home = !reading && !chapters && !browsing;
+  const home = !reading && !chapterView && !browsing;
   byId("sources").hidden = state.kind !== "sources";
   byId("source-search").hidden = !browsing;
   moreManga.hidden = true;
   byId("brand").hidden = !home;
   byId("back").hidden = home;
-  byId("heading").hidden = chapters;
+  byId("heading").hidden = chapterView;
   byId("heading").textContent = reading ? state.chapter.label : {
     sources: "Sources", library: "Library", downloads: "Downloads", browse: state.source?.name,
   }[state.kind] || "";
   byId("reader").hidden = !reading;
-  byId("manga-details").hidden = !chapters;
-  byId("results-bar").hidden = !chapters;
-  byId("results-heading").textContent = chapters ? (state.manga.source ? "Chapters" : "Downloaded chapters") : "";
+  byId("manga-details").hidden = !chapterView;
+  byId("results-bar").hidden = !chapterView;
+  byId("results-heading").textContent = chapterView ? (state.manga.source ? "Chapters" : "Downloaded chapters") : "";
   byId("library-filter").hidden = !library;
   byId("start-reading").hidden = true;
   resume.hidden = true;
@@ -387,7 +387,7 @@ function show(state) {
     openChapter();
   }
   if (library) renderLibrary();
-  if (chapters) {
+  if (chapterView) {
     showManga(state.manga);
     loadChapters(state.manga);
   }

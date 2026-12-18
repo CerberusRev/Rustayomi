@@ -119,9 +119,10 @@ export function setupExtensions(invoke, browse) {
     control.disabled = true;
     try {
       const result = await invoke("manage_extension", { action: command, args });
-      status.textContent = result.error || "";
+      status.textContent = result.error || (command === "install" && !result.trusted ? "Installed. Review the signer to use this extension." : "");
       await updateInstalled();
       if (command === "install" || command === "remove") renderCatalog();
+      if (command === "install") byId("installed-extensions").scrollIntoView({ block: "nearest" });
     } catch (error) {
       status.textContent = String(error);
     } finally {

@@ -6,17 +6,21 @@ use std::{
 
 use reqwest::{Client, StatusCode, Url};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use tokio::sync::Semaphore;
 use uuid::Uuid;
 
 pub type Result<T> = std::result::Result<T, String>;
 
 const API: &str = "https://api.mangadex.org";
+const COVERS: &str = "https://uploads.mangadex.org/covers";
 const REPORT: &str = "https://api.mangadex.network/report";
 const MAX_IMAGE_BYTES: usize = 24 * 1024 * 1024;
+const MAX_COVER_BYTES: usize = 1024 * 1024;
 
 pub struct MangaDex {
     http: Client,
     pages: Mutex<VecDeque<(String, Vec<Url>)>>,
+    cover_requests: Semaphore,
 }
 
 #[derive(Serialize)]
@@ -120,7 +124,11 @@ impl MangaDex {
             .connect_timeout(Duration::from_secs(10))
             .timeout(Duration::from_secs(25))
             .build()?;
-        Ok(Self { http, pages: Mutex::new(VecDeque::new()) })
+        Ok(Self {
+            http,
+            pages: Mutex::new(VecDeque::new()),
+            cover_requests: Semaphore::new(4),
+        })
     }
 
     pub async fn search(&self, title: &str, offset: u32) -> Result<Listing<Manga>> {
@@ -229,6 +237,23 @@ impl MangaDex {
         self.fetch_image(&url).await
     }
 
+    pub async fn cover_image(&self, manga_id: &str, cover: &str) -> Result<Vec<u8>> {
+        let manga_id = parse_id(manga_id)?;
+        let prefix = format!("{COVERS}/{manga_id}/");
+        let url = cover
+            .strip_prefix(prefix.as_str())
+            .and_then(|path| path.strip_suffix(".256.jpg"))
+            .and_then(|file| cover_url(manga_id, file))
+            .filter(|url| url.as_str() == cover)
+            .ok_or("Invalid MangaDex cover URL.")?;
+        let _request = self.cover_requests.acquire().await.map_err(|_| "Could not load cover.")?;
+        let response = self.http.get(url)
+            .timeout(Duration::from_secs(10))
+            .send().await.map_err(request_error)?;
+        check_status(response.status())?;
+        read_image(response, MAX_COVER_BYTES).await
+    }
+
     pub(crate) async fn fetch_image(&self, url: &Url) -> Result<Vec<u8>> {
         let start = Instant::now();
         let mut cached = false;
@@ -247,26 +272,11 @@ impl MangaDex {
     }
 
     async fn download_image(&self, url: &Url, cached: &mut bool) -> Result<Vec<u8>> {
-        let mut response = self.http.get(url.clone()).send().await.map_err(request_error)?;
+        let response = self.http.get(url.clone()).send().await.map_err(request_error)?;
         check_status(response.status())?;
         *cached = response.headers().get("x-cache").and_then(|value| value.to_str().ok())
             .is_some_and(|value| value.starts_with("HIT"));
-        let image = response.headers().get(reqwest::header::CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok()).is_some_and(|value| value.starts_with("image/"));
-        if !image {
-            return Err("The page server did not return an image.".into());
-        }
-        let mut bytes = Vec::new();
-        while let Some(chunk) = response.chunk().await.map_err(request_error)? {
-            if bytes.len() + chunk.len() > MAX_IMAGE_BYTES {
-                return Err("This page exceeds the reader's image size limit.".into());
-            }
-            bytes.extend_from_slice(&chunk);
-        }
-        if bytes.is_empty() {
-            return Err("The page server returned an empty image.".into());
-        }
-        Ok(bytes)
+        read_image(response, MAX_IMAGE_BYTES).await
     }
 
     async fn json<T: DeserializeOwned>(&self, request: reqwest::RequestBuilder) -> Result<T> {
@@ -274,6 +284,25 @@ impl MangaDex {
         check_status(response.status())?;
         response.json().await.map_err(|_| "MangaDex returned an unexpected response.".into())
     }
+}
+
+async fn read_image(mut response: reqwest::Response, max_bytes: usize) -> Result<Vec<u8>> {
+    let image = response.headers().get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok()).is_some_and(|value| value.starts_with("image/"));
+    if !image {
+        return Err("The image server did not return an image.".into());
+    }
+    let mut bytes = Vec::new();
+    while let Some(chunk) = response.chunk().await.map_err(request_error)? {
+        if bytes.len() + chunk.len() > max_bytes {
+            return Err("This image exceeds the reader's size limit.".into());
+        }
+        bytes.extend_from_slice(&chunk);
+    }
+    if bytes.is_empty() {
+        return Err("The image server returned an empty image.".into());
+    }
+    Ok(bytes)
 }
 
 pub(crate) fn parse_id(value: &str) -> Result<Uuid> {
@@ -286,12 +315,16 @@ fn manga_cover(manga_id: &str, relationships: &[Relationship]) -> Option<String>
         .iter()
         .find(|relationship| relationship.kind == "cover_art")?
         .attributes.as_ref()?.file_name.as_deref()?;
+    cover_url(manga_id, file)
+}
+
+fn cover_url(manga_id: Uuid, file: &str) -> Option<String> {
     let (id, extension) = file.rsplit_once('.')?;
     let id = Uuid::parse_str(id).ok()?;
     if !matches!(extension, "jpg" | "jpeg" | "png" | "webp" | "gif" | "avif") {
         return None;
     }
-    Some(format!("https://uploads.mangadex.org/covers/{manga_id}/{id}.{extension}.256.jpg"))
+    Some(format!("{COVERS}/{manga_id}/{id}.{extension}.256.jpg"))
 }
 
 fn next_offset(offset: u32, received: usize, total: u32) -> Option<u32> {

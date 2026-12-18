@@ -24,6 +24,17 @@ const downloads = new Map();
 const transfers = new Map();
 const downloadButtons = new Map();
 const listedChapters = new Set();
+const coverCache = new Map();
+const pendingCovers = new WeakMap();
+const coverObserver = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) {
+    if (!isIntersecting) continue;
+    coverObserver.unobserve(target);
+    const manga = pendingCovers.get(target);
+    pendingCovers.delete(target);
+    if (manga) showCoverImage(target, manga);
+  }
+}, { rootMargin: "240px" });
 
 let view = savedLibrary().length ? { kind: "library" } : { kind: "search", query: "" };
 let browseQuery = "";
@@ -84,6 +95,44 @@ function updateLibraryButton(manga) {
   };
 }
 
+function coverBlob(manga) {
+  const cached = coverCache.get(manga.cover);
+  if (cached) {
+    coverCache.delete(manga.cover);
+    coverCache.set(manga.cover, cached);
+    return cached;
+  }
+
+  const request = invoke("cover_image", { mangaId: manga.id, cover: manga.cover })
+    .then(bytes => new Blob([bytes]))
+    .catch(error => {
+      if (coverCache.get(manga.cover) === request) coverCache.delete(manga.cover);
+      throw error;
+    });
+  coverCache.set(manga.cover, request);
+  if (coverCache.size > 32) coverCache.delete(coverCache.keys().next().value);
+  return request;
+}
+
+async function showCoverImage(cover, manga) {
+  if (!cover.isConnected) return;
+  let url;
+  try {
+    const blob = await coverBlob(manga);
+    if (!cover.isConnected) return;
+    url = URL.createObjectURL(blob);
+    const artwork = new Image();
+    artwork.alt = "";
+    artwork.src = url;
+    await artwork.decode();
+    if (cover.isConnected) cover.append(artwork);
+  } catch {
+    // Leave the title's initial visible if its artwork is unavailable.
+  } finally {
+    if (url) URL.revokeObjectURL(url);
+  }
+}
+
 function makeCover(manga, eager = false) {
   const cover = document.createElement("span");
   const title = manga.title.trim();
@@ -94,13 +143,11 @@ function makeCover(manga, eager = false) {
   initial.textContent = Array.from(title)[0] || "R";
   cover.append(initial);
   if (manga.cover) {
-    const artwork = document.createElement("img");
-    artwork.alt = "";
-    artwork.loading = eager ? "eager" : "lazy";
-    artwork.decoding = "async";
-    artwork.onerror = () => artwork.remove();
-    artwork.src = manga.cover;
-    cover.append(artwork);
+    if (eager) queueMicrotask(() => showCoverImage(cover, manga));
+    else {
+      pendingCovers.set(cover, manga);
+      coverObserver.observe(cover);
+    }
   }
   return cover;
 }
@@ -132,12 +179,18 @@ function showManga(manga) {
   updateLibraryButton(manga);
 }
 
+function clearResults() {
+  for (const cover of results.querySelectorAll(".cover")) coverObserver.unobserve(cover);
+  results.replaceChildren();
+}
+
 function showLibrary() {
   const library = savedLibrary().sort((a, b) => a.title.localeCompare(b.title));
   const filter = libraryQuery.value.trim().toLocaleLowerCase();
   const matches = library.filter(manga => manga.title.toLocaleLowerCase().includes(filter));
   byId("library-filter").hidden = !library.length;
-  results.replaceChildren(...matches.map(manga => makeResult(manga, view)));
+  clearResults();
+  results.append(...matches.map(manga => makeResult(manga, view)));
   if (!library.length) setStatus("Add manga from Browse to build your library.");
   else setStatus(matches.length ? "" : "No titles match your search.");
 }
@@ -158,7 +211,7 @@ function clearScreen() {
   requestId++;
   loading = false;
   releaseImage();
-  results.replaceChildren();
+  clearResults();
   downloadButtons.clear();
   listedChapters.clear();
   more.hidden = true;
@@ -349,7 +402,7 @@ async function showDownloads() {
   const available = [...downloads.values()].sort((a, b) =>
     a.manga.title.localeCompare(b.manga.title) ||
     a.chapter.label.localeCompare(b.chapter.label, undefined, { numeric: true }));
-  results.replaceChildren();
+  clearResults();
   downloadButtons.clear();
   for (const { manga, chapter } of available) {
     results.append(makeResult(chapter, { kind: "downloads", manga }));

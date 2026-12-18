@@ -18,6 +18,15 @@ async fn search(
 }
 
 #[tauri::command]
+async fn cover_image(
+    provider: State<'_, MangaDex>,
+    manga_id: String,
+    cover: String,
+) -> Result<Response> {
+    provider.cover_image(&manga_id, &cover).await.map(Response::new)
+}
+
+#[tauri::command]
 async fn chapters(
     provider: State<'_, MangaDex>,
     manga_id: String,
@@ -86,6 +95,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             search,
+            cover_image,
             chapters,
             open_chapter,
             page_image,

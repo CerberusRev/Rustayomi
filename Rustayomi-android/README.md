@@ -1,14 +1,15 @@
 # Rustayomi for Android
 
-This preview searches MangaDex, lists English chapters hosted on MangaDex, and
-opens a single-page reader. The app saves the last page you reach in each chapter
-and offers to resume your most recent chapter on the home screen.
+The Android preview starts with an empty **Sources** screen. Paste an extension
+repository URL to import its catalog. The app supports Keiyoushi's JSON index and
+resolves its published `index.pb` URL to the companion `index.json`.
+Open an extension entry to download its APK in the browser or save individual
+sources to a shortlist. Extension browsing and reading require the Android
+extension runner, which is still pending.
 
-Open a manga in **Browse** and tap **Add to library** to save it on this device.
-Use **Download** beside a chapter to queue it while online. Completed chapters
-appear in **Downloads** and can be opened there offline. Use **Delete** beside a
-downloaded chapter to free its storage. The app must stay open to finish queued
-downloads. If it closes during a download, queue that chapter again.
+The **Library** and **Downloads** screens keep existing local entries. Previously
+downloaded chapters can still be read offline, and the app saves the last page
+you reach in each chapter. Use **Delete** beside a download to free its storage.
 
 Download the ARM64 debug APK from a successful **Android APK** Actions run, unzip
 the artifact, then open the APK on your Android 7.0+ ARM64 device to install it.

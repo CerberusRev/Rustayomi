@@ -145,13 +145,15 @@ form { display: flex; gap: .45rem; }
 .status-area { color: var(--muted); font-size: .9rem; }
 #status:not(:empty) { margin: .65rem 0; }
 #retry { margin-bottom: .45rem; }
-.download-status {
-  border-left: 2px solid var(--accent);
-  padding: .45rem .7rem;
-  margin: .55rem 0;
-  color: var(--muted);
-  font-size: .83rem;
-}
+#repo-status { margin-block: .85rem; }
+#repo-status:empty { display: none; }
+#extensions { margin-top: .65rem; }
+.extension-card, .extension-row { padding: .65rem .8rem; }
+.extension-card { border-radius: .8rem; background: var(--surface); }
+.extension-card summary { cursor: pointer; min-height: 44px; }
+.extension-card summary > div { display: inline-block; }
+.extension-card small, .extension-row small { display: block; color: var(--muted); }
+.extension-source { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .5rem; }
 .results { margin: 0; padding: 0; list-style: none; }
 .results:empty { display: none; }
 
@@ -215,7 +217,6 @@ form { display: flex; gap: .45rem; }
   align-items: center;
 }
 .manga-info { min-width: 0; }
-#manga-meta { margin-bottom: .35rem; color: var(--accent); font-size: .75rem; font-weight: 650; }
 #manga-title {
   margin-bottom: .6rem;
   font-size: clamp(1.28rem, 4vw, 2.1rem);
@@ -304,8 +305,7 @@ form { display: flex; gap: .45rem; }
 
 body[data-view="reader"] { background: #090c11; }
 body[data-view="reader"] main { max-width: 65rem; padding: .5rem 0 0; }
-body[data-view="reader"] .status-area,
-body[data-view="reader"] .download-status { margin-inline: var(--gutter); }
+body[data-view="reader"] .status-area { margin-inline: var(--gutter); }
 #reader img {
   display: block;
   width: 100%;

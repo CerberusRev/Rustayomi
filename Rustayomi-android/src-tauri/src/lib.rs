@@ -1,83 +1,48 @@
+mod catalog;
 mod downloads;
-mod mangadex;
+mod offline;
 
+use catalog::{Catalog, CatalogClient};
 use downloads::{Download, Downloads};
-use mangadex::{Chapter, Manga, MangaDex, Result};
-use tauri::{
-    ipc::{Channel, Response},
-    Manager, State,
-};
+use offline::Result;
+use tauri::{ipc::Response, AppHandle, Manager, State};
+use tauri_plugin_opener::OpenerExt;
 
 #[tauri::command]
-async fn search(
-    provider: State<'_, MangaDex>,
-    title: String,
-    offset: u32,
-) -> Result<mangadex::Listing<Manga>> {
-    provider.search(&title, offset).await
+async fn fetch_extension_catalog(
+    client: State<'_, CatalogClient>,
+    address: String,
+) -> Result<Catalog> {
+    client.fetch(&address).await
 }
 
 #[tauri::command]
-async fn cover_image(
-    provider: State<'_, MangaDex>,
-    manga_id: String,
-    cover: String,
-) -> Result<Response> {
-    provider.cover_image(&manga_id, &cover).await.map(Response::new)
+fn open_extension_apk(app: AppHandle, address: String) -> Result<()> {
+    let url = catalog::apk_url(&address)?;
+    app.opener().open_url(url.as_str(), None::<&str>)
+        .map_err(|_| "Could not open the extension download.".into())
 }
 
 #[tauri::command]
-async fn chapters(
-    provider: State<'_, MangaDex>,
-    manga_id: String,
-    offset: u32,
-) -> Result<mangadex::Listing<Chapter>> {
-    provider.chapters(&manga_id, offset).await
-}
-
-#[tauri::command]
-async fn open_chapter(
-    provider: State<'_, MangaDex>,
-    downloads: State<'_, Downloads>,
-    chapter_id: String,
-) -> Result<usize> {
-    if let Some(pages) = downloads.page_count(&chapter_id).await? {
-        return Ok(pages);
-    }
-    provider.open_chapter(&chapter_id).await
+async fn open_chapter(downloads: State<'_, Downloads>, chapter_id: String) -> Result<usize> {
+    downloads.page_count(&chapter_id).await?
+        .ok_or_else(|| "This chapter is not downloaded on this device.".into())
 }
 
 #[tauri::command]
 async fn page_image(
-    provider: State<'_, MangaDex>,
     downloads: State<'_, Downloads>,
     chapter_id: String,
     page: usize,
 ) -> Result<Response> {
-    if let Some(bytes) = downloads.page(&chapter_id, page).await? {
-        return Ok(Response::new(bytes));
-    }
-    provider.image(&chapter_id, page).await.map(Response::new)
+    downloads.page(&chapter_id, page).await?
+        .map(Response::new)
+        .ok_or_else(|| "This chapter is not downloaded on this device.".into())
 }
 
 #[tauri::command]
 async fn list_downloads(downloads: State<'_, Downloads>) -> Result<Vec<Download>> {
     downloads.list().await
-}
-
-#[tauri::command]
-async fn download_chapter(
-    provider: State<'_, MangaDex>,
-    downloads: State<'_, Downloads>,
-    manga: Manga,
-    chapter: Chapter,
-    progress: Channel<[usize; 2]>,
-) -> Result<Download> {
-    downloads
-        .save(&provider, manga, chapter, |done, total| {
-            let _ = progress.send([done, total]);
-        })
-        .await
 }
 
 #[tauri::command]
@@ -88,20 +53,19 @@ async fn remove_download(downloads: State<'_, Downloads>, chapter_id: String) ->
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .plugin(tauri_plugin_opener::init())
         .setup(|app| {
-            app.manage(MangaDex::new()?);
+            app.manage(CatalogClient::new()?);
             app.manage(Downloads::new(app.path().app_data_dir()?.join("downloads")));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            search,
-            cover_image,
-            chapters,
+            fetch_extension_catalog,
+            open_extension_apk,
             open_chapter,
             page_image,
             list_downloads,
-            download_chapter,
-            remove_download
+            remove_download,
         ])
         .run(tauri::generate_context!())
         .expect("could not start Rustayomi");

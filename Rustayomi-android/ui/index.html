@@ -8,25 +8,39 @@
   <link rel="stylesheet" href="styles.css">
   <script src="reader.js" type="module"></script>
 </head>
-<body data-view="search">
+<body data-view="sources">
   <header class="app-header">
     <div class="app-bar">
       <span class="brand" id="brand"><i class="icon icon-library" aria-hidden="true"></i> Rustayomi</span>
       <button id="back" class="icon-button" type="button" aria-label="Back" hidden>
         <i class="icon icon-back" aria-hidden="true"></i>
       </button>
-      <h1 id="heading">Browse</h1>
+      <h1 id="heading">Sources</h1>
     </div>
   </header>
   <main>
-    <section id="search">
-      <form id="search-form" role="search">
+    <section id="sources">
+      <form id="repo-form">
+        <label class="search-field">
+          <input id="repo-url" type="url" placeholder="Extension repository URL" aria-label="Extension repository URL" required enterkeyhint="go">
+        </label>
+        <button class="search-submit">Add repository</button>
+      </form>
+      <p id="repo-status" class="status-area" role="status"></p>
+      <ul id="repositories" class="results chapter-list"></ul>
+      <section id="catalog" hidden>
+        <div class="results-bar"><h2 id="catalog-heading"></h2></div>
         <label class="search-field">
           <i class="icon icon-search" aria-hidden="true"></i>
-          <input id="title" type="search" placeholder="Search MangaDex" aria-label="Manga title" maxlength="200" enterkeyhint="search">
+          <input id="extension-query" type="search" placeholder="Filter extensions or sources" aria-label="Filter extensions or sources">
         </label>
-        <button class="search-submit">Search</button>
-      </form>
+        <ul id="extensions" class="results chapter-list"></ul>
+        <button id="more-extensions" type="button" class="secondary-button more-button" hidden>Show more</button>
+      </section>
+      <section id="saved-sources" hidden>
+        <div class="results-bar"><h2>Saved sources</h2></div>
+        <ul id="source-list" class="results chapter-list"></ul>
+      </section>
     </section>
     <label id="library-filter" class="search-field" hidden>
       <i class="icon icon-search" aria-hidden="true"></i>
@@ -37,7 +51,6 @@
       <div class="manga-identity">
         <div id="manga-cover"></div>
         <div class="manga-info">
-          <p id="manga-meta">MangaDex</p>
           <h1 id="manga-title"></h1>
           <button id="save-manga" class="secondary-button" type="button"></button>
         </div>
@@ -50,15 +63,12 @@
     </section>
     <div id="results-bar" class="results-bar" hidden>
       <h2 id="results-heading"></h2>
-      <button id="reset-search" class="text-button" type="button" hidden>Clear search</button>
     </div>
     <div class="status-area">
       <p id="status" role="status" aria-live="polite"></p>
       <button id="retry" class="secondary-button" type="button" hidden>Try again</button>
     </div>
-    <p id="download-status" class="download-status" role="status" aria-live="polite" hidden></p>
     <ul id="results" class="results"></ul>
-    <button id="more" class="secondary-button more-button" type="button" hidden>Load more</button>
     <section id="reader" aria-label="Chapter reader" hidden>
       <img id="page-image" alt="">
       <nav class="reader-controls" aria-label="Reader controls">
@@ -72,7 +82,7 @@
     </section>
   </main>
   <nav id="home-tabs" class="tab-bar" aria-label="Main navigation">
-    <button type="button" data-view="search"><i class="icon icon-search" aria-hidden="true"></i>Browse</button>
+    <button type="button" data-view="sources"><i class="icon icon-search" aria-hidden="true"></i>Sources</button>
     <button type="button" data-view="library"><i class="icon icon-library" aria-hidden="true"></i>Library</button>
     <button type="button" data-view="downloads"><i class="icon icon-download" aria-hidden="true"></i>Downloads</button>
   </nav>

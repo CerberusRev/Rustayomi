@@ -6,7 +6,8 @@ use std::{
 use serde::{Deserialize, Serialize};
 use tokio::{fs, sync::Mutex};
 
-use crate::mangadex::{parse_id, Chapter, Manga, MangaDex, Result};
+use crate::offline::{Chapter, Manga, Result};
+use uuid::Uuid;
 
 #[derive(Deserialize, Serialize)]
 pub struct Download {
@@ -50,12 +51,12 @@ impl Downloads {
     }
 
     pub async fn page_count(&self, chapter_id: &str) -> Result<Option<usize>> {
-        let chapter_dir = self.root.join(parse_id(chapter_id)?.to_string());
+        let chapter_dir = self.root.join(chapter_directory(chapter_id)?);
         Ok(read_manifest(&chapter_dir).await?.map(|download| download.pages))
     }
 
     pub async fn page(&self, chapter_id: &str, page: usize) -> Result<Option<Vec<u8>>> {
-        let chapter_dir = self.root.join(parse_id(chapter_id)?.to_string());
+        let chapter_dir = self.root.join(chapter_directory(chapter_id)?);
         let Some(download) = read_manifest(&chapter_dir).await? else {
             return Ok(None);
         };
@@ -68,58 +69,8 @@ impl Downloads {
             .map_err(|_| "Could not read the downloaded page.".into())
     }
 
-    pub async fn save(
-        &self,
-        provider: &MangaDex,
-        manga: Manga,
-        chapter: Chapter,
-        progress: impl Fn(usize, usize),
-    ) -> Result<Download> {
-        let id = parse_id(&chapter.id)?.to_string();
-        let _transfer = self.transfer.lock().await;
-        let destination = self.root.join(&id);
-        if let Some(download) = read_manifest(&destination).await? {
-            return Ok(download);
-        }
-
-        let urls = provider.chapter_urls(&id).await?;
-        let staging = self.root.join("staging").join(id);
-        fs::create_dir_all(&staging)
-            .await
-            .map_err(|_| "Could not create download storage.")?;
-        let download = Download {
-            manga,
-            chapter,
-            pages: urls.len(),
-        };
-
-        let result = async {
-            progress(0, download.pages);
-            for (index, url) in urls.iter().enumerate() {
-                let bytes = provider.fetch_image(url).await?;
-                fs::write(staging.join(index.to_string()), bytes)
-                    .await
-                    .map_err(|_| "Could not save a downloaded page.")?;
-                progress(index + 1, download.pages);
-            }
-            let manifest = serde_json::to_vec(&download).map_err(|_| "Could not save chapter details.")?;
-            fs::write(staging.join("chapter.json"), manifest)
-                .await
-                .map_err(|_| "Could not save chapter details.")?;
-            fs::rename(&staging, destination)
-                .await
-                .map_err(|_| "Could not finalize the download.")?;
-            Ok(download)
-        }
-        .await;
-        if result.is_err() {
-            let _ = fs::remove_dir_all(staging).await;
-        }
-        result
-    }
-
     pub async fn remove(&self, chapter_id: &str) -> Result<()> {
-        let id = parse_id(chapter_id)?.to_string();
+        let id = chapter_directory(chapter_id)?;
         let _transfer = self.transfer.lock().await;
         let source = self.root.join(&id);
         let staging_root = self.root.join("staging");
@@ -135,6 +86,12 @@ impl Downloads {
         let _ = fs::remove_dir_all(staging).await;
         Ok(())
     }
+}
+
+fn chapter_directory(chapter_id: &str) -> Result<String> {
+    Uuid::parse_str(chapter_id)
+        .map(|id| id.to_string())
+        .map_err(|_| "Invalid downloaded chapter ID.".into())
 }
 
 async fn read_manifest(dir: &Path) -> Result<Option<Download>> {

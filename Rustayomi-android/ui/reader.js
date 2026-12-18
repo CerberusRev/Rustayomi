@@ -6,6 +6,14 @@ const progressKey = "rustayomi.progress";
 const libraryKey = "rustayomi.library";
 const prefsKey = "rustayomi.uiPrefs";
 const metaKey = "rustayomi.mangaMeta";
+const readerPrefsKey = "rustayomi.readerPrefs";
+
+const READER_MODE_LABELS = {
+  "long-strip": "Long strip",
+  "long-strip-gaps": "Long strip (gaps)",
+  rtl: "Right to left",
+  ltr: "Left to right",
+};
 
 const statusNames = {
   1: "Ongoing",
@@ -61,11 +69,22 @@ let currentPage = 0;
 let imageUrl;
 let downloads = [];
 let chapters = [];
+let readerMangaChapters = [];
+let readerMangaChaptersId = null;
 let currentManga;
 let chapterSortAsc = false;
 let recentsFilter = "all";
-let queue = Promise.resolve();
 let activeSheetId = null;
+let readerSheetScope = "series";
+let stripObserver = null;
+let stripBlobUrls = [];
+let stripPageQueue = [];
+let activeStripLoads = 0;
+let stripScrollRaf = 0;
+let lastTapTime = 0;
+let tapToggleTimer = null;
+let touchStartX = 0;
+let touchStartY = 0;
 
 function readStorage(key, fallback) {
   try {
@@ -129,6 +148,37 @@ let prefs = loadPrefs();
 
 function savePrefs() {
   writeStorage(prefsKey, prefs);
+}
+
+function loadReaderPrefs() {
+  const saved = readStorage(readerPrefsKey, null);
+  return {
+    defaults: {
+      mode: saved?.defaults?.mode || "long-strip",
+      scale: saved?.defaults?.scale || "fit-screen",
+      zoom: Number(saved?.defaults?.zoom) || 100,
+    },
+    perManga: saved?.perManga && typeof saved.perManga === "object" ? saved.perManga : {},
+  };
+}
+
+let readerPrefs = loadReaderPrefs();
+
+function saveReaderPrefs() {
+  writeStorage(readerPrefsKey, readerPrefs);
+}
+
+function activeReaderConfig(mangaId = view?.manga?.id) {
+  const override = mangaId ? readerPrefs.perManga[mangaId] : null;
+  return {
+    mode: override?.mode || readerPrefs.defaults.mode || "long-strip",
+    scale: override?.scale || readerPrefs.defaults.scale || "fit-screen",
+    zoom: Number(override?.zoom || readerPrefs.defaults.zoom || 100),
+  };
+}
+
+function isLongStripMode(mode) {
+  return mode === "long-strip" || mode === "long-strip-gaps";
 }
 
 function syncLibraryEntry(manga) {
@@ -224,6 +274,22 @@ function releaseImage() {
   image.removeAttribute("src");
   if (imageUrl) URL.revokeObjectURL(imageUrl);
   imageUrl = undefined;
+  clearStripReader();
+}
+
+function clearStripReader() {
+  if (stripObserver) {
+    stripObserver.disconnect();
+    stripObserver = null;
+  }
+  stripPageQueue = [];
+  activeStripLoads = 0;
+  for (const url of stripBlobUrls) URL.revokeObjectURL(url);
+  stripBlobUrls = [];
+  const strip = byId("reader-strip");
+  if (strip) strip.replaceChildren();
+  const footer = byId("strip-footer");
+  if (footer) footer.hidden = true;
 }
 
 function cover(manga) {
@@ -845,7 +911,7 @@ function queueRowElement(item) {
       refreshDownloadViews();
     };
     actions.append(retry, dismiss);
-  } else if (item.state === "queued") {
+  } else if (item.state === "queued" || item.state === "downloading") {
     const cancel = document.createElement("button");
     cancel.type = "button";
     cancel.className = "tonal-pill-btn";
@@ -853,6 +919,7 @@ function queueRowElement(item) {
     cancel.onclick = () => {
       item.cancelled = true;
       transfers.delete(item.chapter.id);
+      invoke("cancel_download", { chapterId: item.chapter.id }).catch(() => {});
       updateTransfer(item.chapter.id);
       refreshDownloadViews();
     };
@@ -941,8 +1008,9 @@ function queueDownload(manga, chapter) {
   updateTransfer(id);
   if (view.kind === "downloads" || view.kind === "recents") refreshDownloadViews();
 
-  queue = queue.then(async () => {
-    if (job.cancelled || transfers.get(id) !== job) return;
+  // Dispatch immediately into Rust's native Tokio queue + Foreground Service so
+  // multi-chapter downloads keep running even if Android backgrounds the WebView.
+  (async () => {
     try {
       const progress = new window.__TAURI__.core.Channel();
       progress.onmessage = ([done, total]) => {
@@ -952,25 +1020,28 @@ function queueDownload(manga, chapter) {
         job.total = total;
         updateTransfer(id);
       };
-      job.state = "downloading";
-      updateTransfer(id);
-      if (view.kind === "downloads" || view.kind === "recents") refreshDownloadViews();
       const download = await invoke("download_chapter", { manga, chapter, progress });
       if (!isDownloaded(id)) downloads.push(download);
-      transfers.delete(id);
+      if (transfers.get(id) === job) transfers.delete(id);
       updateTransfer(id);
       refreshDownloadViews();
       showToast(`Downloaded ${chapter.label}`);
     } catch (error) {
-      if (transfers.get(id) !== job) return;
+      if (job.cancelled || transfers.get(id) !== job) return;
       const msg = String(error);
+      if (msg.toLowerCase().includes("cancelled")) {
+        transfers.delete(id);
+        updateTransfer(id);
+        refreshDownloadViews();
+        return;
+      }
       job.state = "failed";
       job.error = msg;
       updateTransfer(id);
       refreshDownloadViews();
       showToast(`${chapter.label} failed: ${msg}`, true);
     }
-  });
+  })();
 }
 
 async function deleteDownload(id) {
@@ -1124,6 +1195,8 @@ async function loadChapters(manga) {
     if (token !== requestId) return;
     currentManga = { ...manga, ...listing.manga };
     chapters = listing.entries;
+    readerMangaChapters = [...chapters];
+    readerMangaChaptersId = currentManga.id;
     syncLibraryEntry(currentManga);
     updateMangaMeta(currentManga.id, {
       totalChapters: chapters.length,
@@ -1233,6 +1306,7 @@ function show(state) {
   }
 
   byId("library-filter-btn").hidden = !isLibrary;
+  byId("reader-settings-btn").hidden = !isReader;
   const activeWebviewSource = isSourceBrowse
     ? { source: state.source, url: null, reload: () => loadBrowse(1) }
     : (isChapters && state.manga?.source ? { source: state.manga.source, url: state.manga.url, reload: () => loadChapters(state.manga) } : null);
@@ -1304,19 +1378,277 @@ function navigate(state) {
   show(state);
 }
 
+function applyReaderVisuals() {
+  const readerEl = byId("reader");
+  const cfg = activeReaderConfig();
+  const stripMode = isLongStripMode(cfg.mode);
+  readerEl.className = `reader mode-${cfg.mode} scale-${cfg.scale} zoom-${cfg.zoom}`;
+  byId("reader-stage").hidden = stripMode;
+  byId("reader-strip-wrap").hidden = !stripMode;
+  const modePill = byId("reader-mode-pill");
+  if (modePill) {
+    modePill.textContent = cfg.zoom > 100
+      ? `${READER_MODE_LABELS[cfg.mode] || "Reader"} · ${cfg.zoom}%`
+      : (READER_MODE_LABELS[cfg.mode] || "Mode");
+  }
+  syncReaderSheetUI();
+}
+
+function syncReaderSheetUI() {
+  const mangaId = view?.manga?.id;
+  const target = readerSheetScope === "series" && mangaId
+    ? activeReaderConfig(mangaId)
+    : readerPrefs.defaults;
+  const hasOverride = Boolean(mangaId && readerPrefs.perManga[mangaId]);
+  const subtitle = byId("reader-sheet-subtitle");
+  if (subtitle) {
+    subtitle.textContent = readerSheetScope === "global"
+      ? "Applies as default for all series"
+      : (hasOverride ? `Custom settings for ${view.manga.title}` : `Using defaults · ${view.manga?.title || ""}`);
+  }
+  for (const chip of document.querySelectorAll("[data-reader-scope]")) {
+    chip.setAttribute("aria-selected", String(chip.dataset.readerScope === readerSheetScope));
+  }
+  for (const chip of document.querySelectorAll("[data-reader-mode]")) {
+    chip.setAttribute("aria-selected", String(chip.dataset.readerMode === target.mode));
+  }
+  for (const chip of document.querySelectorAll("[data-reader-scale]")) {
+    chip.setAttribute("aria-selected", String(chip.dataset.readerScale === target.scale));
+  }
+  for (const chip of document.querySelectorAll("[data-reader-zoom]")) {
+    chip.setAttribute("aria-selected", String(Number(chip.dataset.readerZoom) === Number(target.zoom)));
+  }
+  const scaleGroup = byId("reader-scale-group");
+  if (scaleGroup) scaleGroup.hidden = isLongStripMode(target.mode);
+}
+
+function updateReaderSetting(patch) {
+  const prevMode = activeReaderConfig().mode;
+  const mangaId = view?.manga?.id;
+  if (readerSheetScope === "series" && mangaId) {
+    readerPrefs.perManga[mangaId] = {
+      ...activeReaderConfig(mangaId),
+      ...patch,
+    };
+  } else {
+    readerPrefs.defaults = { ...readerPrefs.defaults, ...patch };
+    if (mangaId && readerPrefs.perManga[mangaId]) {
+      for (const key of Object.keys(patch)) {
+        delete readerPrefs.perManga[mangaId][key];
+      }
+    }
+  }
+  saveReaderPrefs();
+  const nextMode = activeReaderConfig().mode;
+  applyReaderVisuals();
+  if (view.kind === "reader" && pageCount > 0 && isLongStripMode(prevMode) !== isLongStripMode(nextMode)) {
+    renderCurrentReaderMode(currentPage);
+  }
+}
+
+function toggleDoubleTapZoom() {
+  const cfg = activeReaderConfig();
+  const nextZoom = cfg.zoom > 100 ? 100 : (isLongStripMode(cfg.mode) ? 150 : 175);
+  const mangaId = view?.manga?.id;
+  if (mangaId) {
+    readerPrefs.perManga[mangaId] = { ...cfg, zoom: nextZoom };
+  } else {
+    readerPrefs.defaults.zoom = nextZoom;
+  }
+  saveReaderPrefs();
+  applyReaderVisuals();
+  showToast(`Zoom ${nextZoom}%`);
+}
+
+function findNextChapter() {
+  const { manga, chapter } = view;
+  if (!manga || !chapter || readerMangaChaptersId !== manga.id || !readerMangaChapters.length) return null;
+  const idx = readerMangaChapters.findIndex(c => c.id === chapter.id);
+  if (idx <= 0) return null;
+  return readerMangaChapters[idx - 1];
+}
+
 function updateControls(loading) {
-  previous.disabled = loading || currentPage <= 0;
-  next.disabled = loading || currentPage + 1 >= pageCount;
+  const cfg = activeReaderConfig();
+  const stripMode = isLongStripMode(cfg.mode);
+  previous.disabled = (!stripMode && loading) || currentPage <= 0;
+  next.disabled = (!stripMode && loading) || currentPage + 1 >= pageCount;
   byId("page-number").textContent = pageCount ? `${currentPage + 1} / ${pageCount}` : "";
-  const progress = byId("reader-progress");
-  progress.hidden = !pageCount;
-  progress.max = pageCount || 1;
-  progress.value = pageCount ? currentPage + 1 : 0;
+  const slider = byId("reader-slider");
+  slider.hidden = pageCount <= 1;
+  slider.max = String(Math.max(1, pageCount));
+  slider.value = String(pageCount ? currentPage + 1 : 1);
+}
+
+function goToPage(page) {
+  if (pageCount <= 0) return;
+  const target = Math.max(0, Math.min(page, pageCount - 1));
+  const cfg = activeReaderConfig();
+  if (isLongStripMode(cfg.mode)) {
+    const slot = byId("reader-strip")?.children[target];
+    if (slot) {
+      slot.scrollIntoView({ behavior: "instant", block: "start" });
+      currentPage = target;
+      updateControls(false);
+      storeProgress(view.manga, view.chapter, target);
+    }
+  } else {
+    loadPage(target);
+  }
+}
+
+function renderCurrentReaderMode(startPage) {
+  const cfg = activeReaderConfig();
+  applyReaderVisuals();
+  releaseImage();
+  if (isLongStripMode(cfg.mode)) {
+    buildStripReader(startPage);
+  } else {
+    loadPage(startPage);
+  }
+}
+
+function drainStripQueue(token) {
+  while (activeStripLoads < 3 && stripPageQueue.length) {
+    const task = stripPageQueue.shift();
+    if (!task.slot.isConnected || task.slot.dataset.state === "loaded") continue;
+    activeStripLoads++;
+    loadStripPage(token, task.slot, task.page).finally(() => {
+      activeStripLoads--;
+      if (token === requestId) drainStripQueue(token);
+    });
+  }
+}
+
+async function loadStripPage(token, slot, page) {
+  if (token !== requestId || !slot.isConnected) return;
+  const { chapter } = view;
+  slot.dataset.state = "loading";
+  const placeholder = slot.querySelector(".strip-placeholder");
+  if (placeholder) placeholder.textContent = `Loading page ${page + 1}…`;
+  try {
+    const bytes = await invoke("page_image", { chapter, page });
+    if (token !== requestId || !slot.isConnected) return;
+    const url = URL.createObjectURL(new Blob([bytes]));
+    stripBlobUrls.push(url);
+    const img = new Image();
+    img.alt = `Page ${page + 1}`;
+    img.src = url;
+    try {
+      await img.decode();
+    } catch {
+      // Allow browser to render even if decode() rejects for special formats.
+    }
+    if (token !== requestId || !slot.isConnected) return;
+    slot.dataset.state = "loaded";
+    slot.classList.add("loaded");
+    slot.replaceChildren(img);
+  } catch (error) {
+    if (token !== requestId || !slot.isConnected) return;
+    slot.dataset.state = "error";
+    const box = document.createElement("div");
+    box.className = "strip-placeholder";
+    const text = document.createElement("span");
+    text.textContent = `Page ${page + 1} failed: ${String(error)}`;
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "tonal-pill-btn";
+    retry.textContent = "Retry page";
+    retry.onclick = event => {
+      event.stopPropagation();
+      loadStripPage(token, slot, page);
+    };
+    box.append(text, retry);
+    slot.replaceChildren(box);
+  }
+}
+
+function buildStripReader(startPage) {
+  const token = requestId;
+  const strip = byId("reader-strip");
+  strip.replaceChildren();
+  setStatus();
+
+  stripObserver = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const slot = entry.target;
+      const page = Number(slot.dataset.page);
+      if (slot.dataset.state === "idle") {
+        slot.dataset.state = "queued";
+        stripPageQueue.push({ slot, page });
+      }
+    }
+    drainStripQueue(token);
+  }, { rootMargin: "1200px 0px" });
+
+  for (let i = 0; i < pageCount; i++) {
+    const slot = document.createElement("div");
+    slot.className = "strip-page";
+    slot.dataset.page = String(i);
+    slot.dataset.state = "idle";
+    const placeholder = document.createElement("div");
+    placeholder.className = "strip-placeholder";
+    placeholder.textContent = `Page ${i + 1}`;
+    slot.append(placeholder);
+    strip.append(slot);
+    stripObserver.observe(slot);
+  }
+
+  const nextChap = findNextChapter();
+  const footer = byId("strip-footer");
+  const nextBtn = byId("strip-next-chapter");
+  footer.hidden = !nextChap;
+  nextBtn.hidden = !nextChap;
+  if (nextChap) {
+    nextBtn.textContent = `Next: ${nextChap.label}`;
+    nextBtn.onclick = event => {
+      event.stopPropagation();
+      const state = { kind: "reader", manga: view.manga, chapter: nextChap };
+      history.replaceState(state, "");
+      show(state);
+    };
+  }
+
+  currentPage = startPage;
+  updateControls(false);
+  storeProgress(view.manga, view.chapter, startPage);
+  if (startPage > 0 && strip.children[startPage]) {
+    requestAnimationFrame(() => {
+      strip.children[startPage]?.scrollIntoView({ behavior: "instant", block: "start" });
+    });
+  }
+}
+
+function trackStripScroll() {
+  if (view.kind !== "reader" || !isLongStripMode(activeReaderConfig().mode) || !pageCount) return;
+  if (stripScrollRaf) return;
+  stripScrollRaf = requestAnimationFrame(() => {
+    stripScrollRaf = 0;
+    const strip = byId("reader-strip");
+    if (!strip || !strip.children.length) return;
+    const targetY = window.innerHeight * 0.35;
+    let best = currentPage;
+    for (let i = 0; i < strip.children.length; i++) {
+      const rect = strip.children[i].getBoundingClientRect();
+      if (rect.bottom >= targetY) {
+        best = i;
+        break;
+      }
+      best = i;
+    }
+    if (best !== currentPage) {
+      currentPage = best;
+      updateControls(false);
+      storeProgress(view.manga, view.chapter, best);
+    }
+  });
 }
 
 async function openChapter() {
   const token = ++requestId;
   const { chapter } = view;
+  applyReaderVisuals();
   updateControls(true);
   setStatus("Opening chapter…");
   try {
@@ -1324,7 +1656,8 @@ async function openChapter() {
     if (token !== requestId) return;
     pageCount = count;
     const saved = savedProgress().chapters[chapter.id];
-    loadPage(Number.isInteger(saved) ? Math.max(0, Math.min(saved, count - 1)) : 0);
+    const startPage = Number.isInteger(saved) ? Math.max(0, Math.min(saved, count - 1)) : 0;
+    renderCurrentReaderMode(startPage);
   } catch (error) {
     if (token !== requestId) return;
     updateControls(false);
@@ -1344,14 +1677,18 @@ async function loadPage(page) {
     url = URL.createObjectURL(new Blob([bytes]));
     const decoded = new Image();
     decoded.src = url;
-    await decoded.decode();
+    try {
+      await decoded.decode();
+    } catch {
+      // Allow render even if decode rejects.
+    }
     if (token !== requestId) return;
     releaseImage();
     imageUrl = url;
     image.src = imageUrl;
     image.alt = `Page ${page + 1}`;
     currentPage = page;
-    window.scrollTo(0, 0);
+    byId("reader-stage").scrollTo(0, 0);
     setStatus();
     storeProgress(manga, chapter, page);
   } catch (error) {
@@ -1480,19 +1817,114 @@ document.addEventListener("keydown", event => {
     else if (!overflowMenu.hidden) closeMenu();
   }
   if (view.kind === "reader") {
-    if (event.key === "ArrowLeft" && !previous.disabled) loadPage(currentPage - 1);
-    if (event.key === "ArrowRight" && !next.disabled) loadPage(currentPage + 1);
+    const cfg = activeReaderConfig();
+    if (event.key === "ArrowLeft") {
+      const target = cfg.mode === "rtl" ? currentPage + 1 : currentPage - 1;
+      if (target >= 0 && target < pageCount) goToPage(target);
+    }
+    if (event.key === "ArrowRight") {
+      const target = cfg.mode === "rtl" ? currentPage - 1 : currentPage + 1;
+      if (target >= 0 && target < pageCount) goToPage(target);
+    }
   }
 });
 
-byId("reader-stage").onclick = event => {
+byId("reader-settings-btn").onclick = () => {
+  readerSheetScope = "series";
+  syncReaderSheetUI();
+  openSheet("reader-sheet");
+};
+byId("reader-mode-pill").onclick = () => {
+  readerSheetScope = "series";
+  syncReaderSheetUI();
+  openSheet("reader-sheet");
+};
+
+for (const chip of document.querySelectorAll("[data-reader-scope]")) {
+  chip.onclick = () => {
+    readerSheetScope = chip.dataset.readerScope;
+    syncReaderSheetUI();
+  };
+}
+for (const chip of document.querySelectorAll("[data-reader-mode]")) {
+  chip.onclick = () => updateReaderSetting({ mode: chip.dataset.readerMode });
+}
+for (const chip of document.querySelectorAll("[data-reader-scale]")) {
+  chip.onclick = () => updateReaderSetting({ scale: chip.dataset.readerScale });
+}
+for (const chip of document.querySelectorAll("[data-reader-zoom]")) {
+  chip.onclick = () => updateReaderSetting({ zoom: Number(chip.dataset.readerZoom) });
+}
+
+byId("reader-slider").addEventListener("input", event => {
+  const target = Number(event.target.value) - 1;
+  if (Number.isInteger(target) && target >= 0 && target < pageCount) {
+    byId("page-number").textContent = `${target + 1} / ${pageCount}`;
+  }
+});
+byId("reader-slider").addEventListener("change", event => {
+  const target = Number(event.target.value) - 1;
+  if (Number.isInteger(target)) goToPage(target);
+});
+
+function handleReaderTap(event, allowEdgeTurn) {
   if (view.kind !== "reader") return;
+  const now = Date.now();
+  if (now - lastTapTime < 280) {
+    lastTapTime = 0;
+    clearTimeout(tapToggleTimer);
+    toggleDoubleTapZoom();
+    return;
+  }
+  lastTapTime = now;
   const rect = event.currentTarget.getBoundingClientRect();
   const ratio = (event.clientX - rect.left) / (rect.width || 1);
-  if (ratio < 0.25 && !previous.disabled) loadPage(currentPage - 1);
-  else if (ratio > 0.75 && !next.disabled) loadPage(currentPage + 1);
-  else document.body.classList.toggle("reader-chrome-hidden");
-};
+  const cfg = activeReaderConfig();
+
+  clearTimeout(tapToggleTimer);
+  tapToggleTimer = setTimeout(() => {
+    if (allowEdgeTurn && cfg.zoom === 100) {
+      if (ratio < 0.28) {
+        const target = cfg.mode === "rtl" ? currentPage + 1 : currentPage - 1;
+        if (target >= 0 && target < pageCount) { goToPage(target); return; }
+      } else if (ratio > 0.72) {
+        const target = cfg.mode === "rtl" ? currentPage - 1 : currentPage + 1;
+        if (target >= 0 && target < pageCount) { goToPage(target); return; }
+      }
+    }
+    document.body.classList.toggle("reader-chrome-hidden");
+  }, 220);
+}
+
+const readerStage = byId("reader-stage");
+readerStage.onclick = event => handleReaderTap(event, true);
+readerStage.addEventListener("touchstart", event => {
+  if (event.touches.length !== 1) return;
+  touchStartX = event.touches[0].clientX;
+  touchStartY = event.touches[0].clientY;
+}, { passive: true });
+readerStage.addEventListener("touchend", event => {
+  if (view.kind !== "reader" || event.changedTouches.length !== 1) return;
+  const cfg = activeReaderConfig();
+  if (cfg.zoom > 100 || isLongStripMode(cfg.mode)) return;
+  const dx = event.changedTouches[0].clientX - touchStartX;
+  const dy = event.changedTouches[0].clientY - touchStartY;
+  if (Math.abs(dx) < 55 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+  const delta = cfg.mode === "rtl" ? (dx > 0 ? 1 : -1) : (dx < 0 ? 1 : -1);
+  const target = currentPage + delta;
+  if (target >= 0 && target < pageCount) goToPage(target);
+}, { passive: true });
+
+byId("reader-strip-wrap").onclick = event => handleReaderTap(event, false);
+window.addEventListener("scroll", trackStripScroll, { passive: true });
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && (
+    view.kind === "downloads" || view.kind === "recents" || view.kind === "chapters" || view.kind === "library"
+  )) {
+    loadDownloads();
+  }
+});
 
 for (const tab of tabs.children) {
   tab.onclick = () => {
@@ -1505,8 +1937,8 @@ for (const tab of tabs.children) {
 }
 
 byId("back").onclick = () => history.back();
-previous.onclick = () => loadPage(currentPage - 1);
-next.onclick = () => loadPage(currentPage + 1);
+previous.onclick = () => goToPage(currentPage - 1);
+next.onclick = () => goToPage(currentPage + 1);
 window.addEventListener("popstate", event => show(event.state || { kind: "library" }));
 
 history.replaceState(view, "");

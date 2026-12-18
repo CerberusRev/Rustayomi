@@ -93,6 +93,11 @@ async fn download_chapter(
 }
 
 #[tauri::command]
+async fn cancel_download(downloads: State<'_, Downloads>, chapter_id: String) -> Result<()> {
+    downloads.cancel(&chapter_id).await
+}
+
+#[tauri::command]
 async fn remove_download(downloads: State<'_, Downloads>, chapter_id: String) -> Result<()> {
     downloads.remove(&chapter_id).await
 }
@@ -108,7 +113,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             fetch_extension_catalog, manage_extension, open_source_webview, browse_source, source_chapters,
-            source_cover, open_chapter, page_image, list_downloads, download_chapter, remove_download,
+            source_cover, open_chapter, page_image, list_downloads, download_chapter, cancel_download, remove_download,
         ])
         .run(tauri::generate_context!())
         .expect("could not start Rustayomi");

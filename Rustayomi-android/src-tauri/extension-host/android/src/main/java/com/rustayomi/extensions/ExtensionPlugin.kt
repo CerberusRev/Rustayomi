@@ -1,11 +1,14 @@
 package com.rustayomi.extensions
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.Application
 import android.app.Dialog
 import android.content.Context
+import android.content.pm.PackageManager
 import android.graphics.Color
+import android.os.Build
 import android.text.TextUtils
 import android.util.LruCache
 import android.util.TypedValue
@@ -59,6 +62,8 @@ class ExtensionPlugin(private val hostActivity: Activity) : Plugin(hostActivity)
     private val worker = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val pageCache = LruCache<String, List<Page>>(24)
     private val imageCounter = AtomicLong(System.currentTimeMillis())
+    @Volatile
+    private var askedNotificationPermission = false
     private val images = File(app.cacheDir, "extension-images").apply {
         deleteRecursively()
         mkdirs()
@@ -100,6 +105,22 @@ class ExtensionPlugin(private val hostActivity: Activity) : Plugin(hostActivity)
     private suspend fun dispatchCommand(args: JSONObject): Any {
         val command = args.getString("operation")
         if (command == "list") return extensions.list()
+        if (command == "download_service") {
+            val state = args.optString("state", "update")
+            if (state == "stop") {
+                DownloadForegroundService.stop(app)
+            } else {
+                maybeRequestNotificationPermission()
+                DownloadForegroundService.update(
+                    app,
+                    args.optString("title", "Downloading chapters"),
+                    args.optString("detail", ""),
+                    args.optInt("progress", 0),
+                    args.optInt("max", 0),
+                )
+            }
+            return mapOf("ok" to true)
+        }
         val pkg = args.getString("packageName")
         when (command) {
             "install" -> {
@@ -326,6 +347,19 @@ class ExtensionPlugin(private val hostActivity: Activity) : Plugin(hostActivity)
             }
         }
         return result.await()
+    }
+
+    private fun maybeRequestNotificationPermission() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU || askedNotificationPermission) return
+        if (app.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
+        askedNotificationPermission = true
+        hostActivity.runOnUiThread {
+            runCatching {
+                if (!hostActivity.isFinishing && !hostActivity.isDestroyed) {
+                    hostActivity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4108)
+                }
+            }
+        }
     }
 
     private fun manga(pkg: String, source: CatalogueSource, manga: SManga, url: String = manga.url) = mapOf(

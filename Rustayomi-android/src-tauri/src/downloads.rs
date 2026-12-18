@@ -1,6 +1,8 @@
 use std::{
+    collections::HashSet,
     io::ErrorKind,
     path::{Path, PathBuf},
+    sync::atomic::{AtomicUsize, Ordering},
     time::Duration,
 };
 
@@ -23,6 +25,8 @@ pub struct Download {
 pub struct Downloads {
     root: PathBuf,
     transfer: Mutex<()>,
+    active_count: AtomicUsize,
+    cancelled: Mutex<HashSet<String>>,
 }
 
 impl Downloads {
@@ -32,7 +36,23 @@ impl Downloads {
         Self {
             root,
             transfer: Mutex::new(()),
+            active_count: AtomicUsize::new(0),
+            cancelled: Mutex::new(HashSet::new()),
         }
+    }
+
+    pub async fn cancel(&self, chapter_id: &str) -> Result<()> {
+        let id = chapter_directory(chapter_id)?;
+        self.cancelled.lock().await.insert(id);
+        Ok(())
+    }
+
+    async fn is_cancelled(&self, id: &str) -> bool {
+        self.cancelled.lock().await.contains(id)
+    }
+
+    async fn clear_cancelled(&self, id: &str) {
+        self.cancelled.lock().await.remove(id);
     }
 
     pub async fn list(&self) -> Result<Vec<Download>> {
@@ -81,24 +101,91 @@ impl Downloads {
         progress: impl Fn(usize, usize),
     ) -> Result<Download> {
         let id = chapter_directory(&chapter.id)?;
+        self.clear_cancelled(&id).await;
+        let queued = self.active_count.fetch_add(1, Ordering::SeqCst) + 1;
+        if queued == 1 {
+            host::download_service_update(
+                app,
+                &manga.title,
+                &format!("{} · Preparing…", chapter.label),
+                0,
+                0,
+            )
+            .await;
+        }
+
+        let outcome = self.save_inner(app, &id, manga, chapter, progress).await;
+
+        self.clear_cancelled(&id).await;
+        let remaining = self.active_count.fetch_sub(1, Ordering::SeqCst).saturating_sub(1);
+        if remaining == 0 {
+            host::download_service_stop(app).await;
+        }
+        outcome
+    }
+
+    async fn save_inner(
+        &self,
+        app: &AppHandle,
+        id: &str,
+        manga: Manga,
+        chapter: Chapter,
+        progress: impl Fn(usize, usize),
+    ) -> Result<Download> {
         let _transfer = self.transfer.lock().await;
-        let destination = self.root.join(&id);
+        if self.is_cancelled(id).await {
+            return Err("Download cancelled.".into());
+        }
+        let destination = self.root.join(id);
         if let Some(download) = read_manifest(&destination).await? {
             return Ok(download);
         }
 
+        let remaining_now = self.active_count.load(Ordering::SeqCst);
+        let queue_suffix = if remaining_now > 1 {
+            format!(" · {} in queue", remaining_now)
+        } else {
+            String::new()
+        };
+        host::download_service_update(
+            app,
+            &manga.title,
+            &format!("{} · Loading pages…{}", chapter.label, queue_suffix),
+            0,
+            0,
+        )
+        .await;
+
         let pages = fetch_page_count_with_retry(app, &chapter).await?;
-        let staging = self.root.join("staging").join(&id);
+        let staging = self.root.join("staging").join(id);
         let _ = fs::remove_dir_all(&staging).await;
         fs::create_dir_all(&staging).await.map_err(|_| "Could not create download storage.")?;
         let download = Download { manga, chapter, pages };
         let result = async {
             progress(0, pages);
             for index in 0..pages {
+                if self.is_cancelled(id).await {
+                    return Err("Download cancelled.".into());
+                }
                 let bytes = fetch_page_with_retry(app, &download.chapter, index, pages).await?;
                 fs::write(staging.join(index.to_string()), bytes)
                     .await.map_err(|_| "Could not save a downloaded page.")?;
-                progress(index + 1, pages);
+                let done = index + 1;
+                progress(done, pages);
+                let active_now = self.active_count.load(Ordering::SeqCst);
+                let extra = if active_now > 1 {
+                    format!(" ({} in queue)", active_now)
+                } else {
+                    String::new()
+                };
+                host::download_service_update(
+                    app,
+                    &download.manga.title,
+                    &format!("{} · {}/{}{}", download.chapter.label, done, pages, extra),
+                    done,
+                    pages,
+                )
+                .await;
             }
             let manifest = serde_json::to_vec(&download).map_err(|_| "Could not save chapter details.")?;
             fs::write(staging.join("chapter.json"), manifest)

@@ -61,6 +61,31 @@ pub async fn page_with_refresh(
     image(app, "page", args).await
 }
 
+pub async fn download_service_update(
+    app: &AppHandle,
+    title: &str,
+    detail: &str,
+    progress: usize,
+    max: usize,
+) {
+    let _ = execute(
+        app,
+        "download_service",
+        json!({
+            "state": "update",
+            "title": title,
+            "detail": detail,
+            "progress": progress,
+            "max": max,
+        }),
+    )
+    .await;
+}
+
+pub async fn download_service_stop(app: &AppHandle) {
+    let _ = execute(app, "download_service", json!({ "state": "stop" })).await;
+}
+
 pub async fn image(app: &AppHandle, operation: &str, args: Value) -> Result<Vec<u8>> {
     let result = execute(app, operation, args).await?;
     let image: ImageFile = serde_json::from_value(result).map_err(|_| "The extension returned an invalid image.")?;

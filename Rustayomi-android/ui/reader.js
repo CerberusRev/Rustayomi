@@ -13,6 +13,20 @@ const previous = byId("previous");
 const next = byId("next");
 const image = byId("page-image");
 const tabs = byId("home-tabs");
+const sourceQuery = byId("source-query");
+const moreManga = byId("more-manga");
+const transferButtons = new Map();
+const transfers = new Map();
+const pendingCovers = new WeakMap();
+const coverObserver = new IntersectionObserver(entries => {
+  for (const { target, isIntersecting } of entries) {
+    if (!isIntersecting) continue;
+    coverObserver.unobserve(target);
+    const manga = pendingCovers.get(target);
+    pendingCovers.delete(target);
+    if (manga) loadCover(target, manga);
+  }
+}, { rootMargin: "160px" });
 const libraryQuery = byId("library-query");
 
 let view = { kind: savedLibrary().length ? "library" : "sources" };
@@ -21,6 +35,15 @@ let pageCount = 0;
 let currentPage = 0;
 let imageUrl;
 let downloads = [];
+let chapters = [];
+let currentManga;
+let queue = Promise.resolve();
+
+function clearResults() {
+  for (const cover of results.querySelectorAll(".cover")) coverObserver.unobserve(cover);
+  results.replaceChildren();
+  transferButtons.clear();
+}
 
 function readStorage(key, fallback) {
   try {
@@ -75,7 +98,30 @@ function cover(manga) {
   initial.className = "cover-initial";
   initial.textContent = Array.from(title)[0] || "R";
   artwork.append(initial);
+  if (manga.source && manga.cover) {
+    pendingCovers.set(artwork, manga);
+    coverObserver.observe(artwork);
+  }
   return artwork;
+}
+
+async function loadCover(element, manga) {
+  if (!element.isConnected) return;
+  let url;
+  try {
+    const bytes = await invoke("source_cover", { source: manga.source, url: manga.cover });
+    if (!element.isConnected) return;
+    url = URL.createObjectURL(new Blob([bytes]));
+    const artwork = new Image();
+    artwork.alt = "";
+    artwork.src = url;
+    await artwork.decode();
+    if (element.isConnected) element.append(artwork);
+  } catch {
+    // Keep the title initial when the source cover is unavailable.
+  } finally {
+    if (url) URL.revokeObjectURL(url);
+  }
 }
 
 function copyBlock(title, subtitle) {
@@ -116,7 +162,8 @@ function renderLibrary() {
   const filter = libraryQuery.value.trim().toLocaleLowerCase();
   const matches = library.filter(manga => manga.title.toLocaleLowerCase().includes(filter));
   byId("library-filter").hidden = !library.length;
-  results.replaceChildren(...matches.map(libraryRow));
+  clearResults();
+  results.append(...matches.map(libraryRow));
   if (!library.length) setStatus("Your library is empty.");
   else setStatus(matches.length ? "" : "No titles match your search.");
 }
@@ -136,15 +183,77 @@ function showManga(manga) {
   byId("synopsis").open = false;
   byId("manga-description").textContent = manga.description || "";
   const save = byId("save-manga");
-  save.textContent = "Remove from library";
+  const library = savedLibrary();
+  const inLibrary = library.some(entry => entry.id === manga.id);
+  save.textContent = inLibrary ? "Remove from library" : "Add to library";
   save.onclick = () => {
     try {
-      localStorage.setItem(libraryKey, JSON.stringify(savedLibrary().filter(entry => entry.id !== manga.id)));
-      history.back();
+      const updated = inLibrary ? library.filter(entry => entry.id !== manga.id) : [...library, manga];
+      localStorage.setItem(libraryKey, JSON.stringify(updated));
+      showManga(manga);
     } catch {
       setStatus("Could not update your library.");
     }
   };
+}
+
+function isDownloaded(id) {
+  return downloads.some(item => item.chapter.id === id);
+}
+
+function updateTransfer(id) {
+  const entry = transferButtons.get(id);
+  if (!entry) return;
+  const { control, manga, chapter } = entry;
+  const downloaded = isDownloaded(id);
+  const active = transfers.get(id);
+  const label = downloaded ? "Delete download" : "Download";
+  control.textContent = active || (downloaded ? "Delete" : "Download");
+  control.setAttribute("aria-label", `${active || label}: ${manga.title}, ${chapter.label}`);
+  control.disabled = Boolean(active) || (!downloaded && !chapter.source);
+  control.onclick = downloaded ? () => deleteDownload(chapter.id) : () => queueDownload(manga, chapter);
+}
+
+function queueDownload(manga, chapter) {
+  const id = chapter.id;
+  if (transfers.has(id) || isDownloaded(id)) return;
+  transfers.set(id, "Queued");
+  updateTransfer(id);
+  queue = queue.then(async () => {
+    try {
+      const progress = new window.__TAURI__.core.Channel();
+      progress.onmessage = ([done, total]) => {
+        if (!transfers.has(id)) return;
+        transfers.set(id, `${done}/${total}`);
+        updateTransfer(id);
+      };
+      transfers.set(id, "Downloading…");
+      updateTransfer(id);
+      const download = await invoke("download_chapter", { manga, chapter, progress });
+      if (!isDownloaded(id)) downloads.push(download);
+      if (view.kind === "downloads") renderDownloads();
+    } catch (error) {
+      if (view.kind === "chapters" || view.kind === "downloads") setStatus(String(error));
+    } finally {
+      transfers.delete(id);
+      updateTransfer(id);
+    }
+  });
+}
+
+async function deleteDownload(id) {
+  transfers.set(id, "Deleting…");
+  updateTransfer(id);
+  try {
+    await invoke("remove_download", { chapterId: id });
+    downloads = downloads.filter(item => item.chapter.id !== id);
+    if (view.kind === "chapters" || view.kind === "downloads") renderDownloads();
+  } catch (error) {
+    setStatus(String(error));
+  } finally {
+    transfers.delete(id);
+    updateTransfer(id);
+  }
 }
 
 function downloadRow({ manga, chapter }, showMangaTitle) {
@@ -157,29 +266,26 @@ function downloadRow({ manga, chapter }, showMangaTitle) {
   const progress = saved.finished?.[chapter.id] ? "Read" : Number.isInteger(page) && `Page ${page + 1}`;
   const info = [showMangaTitle && chapter.label, chapter.title, progress].filter(Boolean);
   open.append(copyBlock(showMangaTitle ? manga.title : chapter.label, info.join(" · ")));
-  const remove = button("Delete", async () => {
-    remove.disabled = true;
-    try {
-      await invoke("remove_download", { chapterId: chapter.id });
-      downloads = downloads.filter(item => item.chapter.id !== chapter.id);
-      if (row.isConnected) renderDownloads();
-    } catch (error) {
-      setStatus(String(error));
-      remove.disabled = false;
-    }
-  }, "chapter-action");
-  remove.setAttribute("aria-label", `Delete download: ${manga.title}, ${chapter.label}`);
-  row.append(open, remove);
+  const control = button("", null, "chapter-action");
+  transferButtons.set(chapter.id, { control, manga, chapter });
+  updateTransfer(chapter.id);
+  row.append(open, control);
   return row;
 }
 
 function renderDownloads() {
   const byTitle = view.kind === "chapters";
-  const available = (byTitle ? downloads.filter(item => item.manga.id === view.manga.id) : [...downloads])
-    .sort((a, b) => a.manga.title.localeCompare(b.manga.title) ||
+  const available = byTitle
+    ? chapters.map(chapter => ({ manga: currentManga, chapter }))
+    : [...downloads].sort((a, b) => a.manga.title.localeCompare(b.manga.title) ||
       a.chapter.label.localeCompare(b.chapter.label, undefined, { numeric: true }));
-  results.replaceChildren(...available.map(item => downloadRow(item, !byTitle)));
-  setStatus(available.length ? "" : "No chapters are downloaded.");
+  const displayed = new Set(available.map(item => item.chapter.id));
+  if (byTitle) {
+    available.push(...downloads.filter(item => item.manga.id === view.manga.id && !displayed.has(item.chapter.id)));
+  }
+  clearResults();
+  results.append(...available.map(item => downloadRow(item, !byTitle)));
+  setStatus(available.length ? "" : byTitle && currentManga.source ? "No chapters found." : "No chapters are downloaded.");
   const start = byId("start-reading");
   start.hidden = !byTitle || !available.length;
   if (!start.hidden) {
@@ -204,32 +310,71 @@ async function loadDownloads() {
   }
 }
 
+async function loadChapters(manga) {
+  const token = requestId;
+  await loadDownloads();
+  if (token !== requestId || !manga.source) return;
+  setStatus("Loading chapters…");
+  try {
+    const listing = await invoke("source_chapters", { manga });
+    if (token !== requestId) return;
+    currentManga = listing.manga;
+    chapters = listing.entries;
+    showManga(currentManga);
+    renderDownloads();
+  } catch (error) {
+    if (token === requestId) setStatus(String(error), () => loadChapters(manga));
+  }
+}
+
+async function loadBrowse(page) {
+  const token = ++requestId;
+  const { source, query } = view;
+  moreManga.hidden = true;
+  setStatus(query ? "Searching…" : "Loading manga…");
+  try {
+    const listing = await invoke("browse_source", { source, query, page });
+    if (token !== requestId) return;
+    results.append(...listing.entries.map(libraryRow));
+    setStatus(results.children.length ? "" : "No manga found.");
+    moreManga.hidden = !listing.next;
+    moreManga.onclick = () => loadBrowse(listing.next);
+  } catch (error) {
+    if (token === requestId) setStatus(String(error), () => loadBrowse(page));
+  }
+}
+
 function show(state) {
   requestId++;
   releaseImage();
   setStatus();
-  results.replaceChildren();
+  clearResults();
   view = state;
+  chapters = [];
+  currentManga = state.manga;
   document.body.dataset.view = state.kind;
   const reading = state.kind === "reader";
   const chapters = state.kind === "chapters";
   const library = state.kind === "library";
-  const home = !reading && !chapters;
+  const browsing = state.kind === "browse";
+  const home = !reading && !chapters && !browsing;
   byId("sources").hidden = state.kind !== "sources";
+  byId("source-search").hidden = !browsing;
+  moreManga.hidden = true;
   byId("brand").hidden = !home;
   byId("back").hidden = home;
   byId("heading").hidden = chapters;
   byId("heading").textContent = reading ? state.chapter.label : {
-    sources: "Sources", library: "Library", downloads: "Downloads",
+    sources: "Sources", library: "Library", downloads: "Downloads", browse: state.source?.name,
   }[state.kind] || "";
   byId("reader").hidden = !reading;
   byId("manga-details").hidden = !chapters;
   byId("results-bar").hidden = !chapters;
-  byId("results-heading").textContent = chapters ? "Downloaded chapters" : "";
+  byId("results-heading").textContent = chapters ? (state.manga.source ? "Chapters" : "Downloaded chapters") : "";
   byId("library-filter").hidden = !library;
   byId("start-reading").hidden = true;
   resume.hidden = true;
-  results.className = `results ${library ? "cover-grid" : "chapter-list"}`;
+  results.className = `results ${library || browsing ? "cover-grid" : "chapter-list"}`;
   tabs.hidden = !home;
   for (const tab of tabs.children) {
     if (tab.dataset.view === state.kind) tab.setAttribute("aria-current", "page");
@@ -242,8 +387,15 @@ function show(state) {
     openChapter();
   }
   if (library) renderLibrary();
-  if (chapters) showManga(state.manga);
-  if (library || chapters || state.kind === "downloads") loadDownloads();
+  if (chapters) {
+    showManga(state.manga);
+    loadChapters(state.manga);
+  }
+  if (browsing) {
+    sourceQuery.value = state.query;
+    loadBrowse(1);
+  }
+  if (library || state.kind === "downloads") loadDownloads();
 }
 
 function navigate(state) {
@@ -267,7 +419,7 @@ async function openChapter() {
   updateControls(true);
   setStatus("Opening chapter…");
   try {
-    const count = await invoke("open_chapter", { chapterId: chapter.id });
+    const count = await invoke("open_chapter", { chapter });
     if (token !== requestId) return;
     pageCount = count;
     const saved = savedProgress().chapters[chapter.id];
@@ -286,7 +438,7 @@ async function loadPage(page) {
   setStatus("Loading page…");
   let url;
   try {
-    const bytes = await invoke("page_image", { chapterId: chapter.id, page });
+    const bytes = await invoke("page_image", { chapter, page });
     if (token !== requestId) return;
     url = URL.createObjectURL(new Blob([bytes]));
     const decoded = new Image();
@@ -309,7 +461,13 @@ async function loadPage(page) {
   }
 }
 
-setupExtensions(invoke);
+setupExtensions(invoke, source => navigate({ kind: "browse", source, query: "" }));
+byId("source-search").onsubmit = event => {
+  event.preventDefault();
+  const state = { ...view, query: sourceQuery.value.trim() };
+  history.replaceState(state, "");
+  show(state);
+};
 libraryQuery.addEventListener("input", renderLibrary);
 for (const tab of tabs.children) {
   tab.onclick = () => {

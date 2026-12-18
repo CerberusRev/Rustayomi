@@ -3,9 +3,16 @@
 The Android preview starts with an empty **Sources** screen. Paste an extension
 repository URL to import its catalog. The app supports Keiyoushi's JSON index and
 resolves its published `index.pb` URL to the companion `index.json`.
-Open an extension entry to download its APK in the browser or save individual
-sources to a shortlist. Extension browsing and reading require the Android
-extension runner, which is still pending.
+
+1. Open a catalog entry and tap **Install** to download the extension into Rustayomi.
+2. Under **Installed extensions**, review the APK certificate fingerprint and tap
+   **Trust signer**. Extensions run inside the app and can access its app data.
+3. **Enable** each source you want to use, then tap **Browse** for that source.
+   Open a title to read its chapters, save it to the library, or download it for offline reading.
+
+The host supports Tachiyomi API 1.4 and 1.6 HTTP catalog sources. Individual extensions
+can require a newer Android version or additional host APIs and source sites can require
+an interactive browser challenge.
 
 The **Library** and **Downloads** screens keep existing local entries. Previously
 downloaded chapters can still be read offline, and the app saves the last page
@@ -23,6 +30,7 @@ JDK 17, Android SDK and NDK, and set `ANDROID_HOME` and `NDK_HOME`. From this di
 ```sh
 npm ci
 npm run tauri -- android init --ci
+node scripts/prepare-android.mjs
 npm run tauri -- android build --ci --debug --apk true --target aarch64
 ```
 

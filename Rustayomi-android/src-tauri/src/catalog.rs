@@ -12,6 +12,7 @@ pub struct CatalogClient(Client);
 #[serde(rename_all = "camelCase")]
 struct Index {
     name: String,
+    signing_key: String,
     extension_list: ExtensionList,
 }
 
@@ -45,9 +46,11 @@ struct CatalogSource {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Catalog {
     url: String,
     name: String,
+    signing_key: String,
     extensions: Vec<CatalogExtension>,
 }
 
@@ -81,6 +84,7 @@ impl CatalogClient {
         Ok(Catalog {
             url: url.to_string(),
             name: index.name,
+            signing_key: index.signing_key,
             extensions: index.extension_list.extensions.into_iter()
                 .filter(|extension| apk_url(&extension.resources.apk_url).is_ok())
                 .collect(),

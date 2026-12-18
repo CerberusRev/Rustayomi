@@ -41,6 +41,7 @@ jobs:
         run: |
           npm ci
           npm run tauri -- android init --ci
+          node scripts/prepare-android.mjs
           npm run tauri -- android build --ci --debug --apk true --target aarch64
       - name: Verify and stage APK
         run: |

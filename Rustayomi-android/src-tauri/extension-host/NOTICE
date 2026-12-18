@@ -1,0 +1,10 @@
+The extension API and HTTP helpers under android/src/main/java/eu/kanade/tachiyomi
+are adapted from Rokku, revision 90104588c79feaea79ab6342bbd145de25dd6c8b.
+https://github.com/rokku-app/rokku
+
+Copyright © 2015 Javier Tomás
+Copyright © 2024 null2264
+Copyright © 2026 Thiago Rocha
+
+These files are licensed under Apache License 2.0, included at the repository root.
+Rustayomi supplies the Android network service and Rx bridge.

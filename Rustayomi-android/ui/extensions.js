@@ -1,5 +1,4 @@
 const repositoriesKey = "rustayomi.extensionRepositories";
-const sourcesKey = "rustayomi.extensionSources";
 const pageSize = 24;
 
 function storedList(key) {
@@ -33,7 +32,7 @@ function textBlock(title, detail) {
   return block;
 }
 
-export function setupExtensions(invoke) {
+export function setupExtensions(invoke, browse) {
   const byId = id => document.getElementById(id);
   const form = byId("repo-form");
   const input = byId("repo-url");
@@ -43,9 +42,9 @@ export function setupExtensions(invoke) {
   const extensions = byId("extensions");
   const query = byId("extension-query");
   const more = byId("more-extensions");
-  const sourceList = byId("source-list");
+  const installedList = byId("installed-list");
   let repositories = storedList(repositoriesKey);
-  let sources = storedList(sourcesKey);
+  let installed = [];
   let catalog;
   let requestId = 0;
   let limit = pageSize;
@@ -102,7 +101,7 @@ export function setupExtensions(invoke) {
       query.value = "";
       limit = pageSize;
       status.textContent = loaded.extensions.length
-        ? "APK downloads open in Android’s browser. Saved sources are a shortlist for now."
+        ? "Choose an extension to install."
         : "This repository contains no APK extensions.";
       renderCatalog();
     } catch (error) {
@@ -110,20 +109,59 @@ export function setupExtensions(invoke) {
     }
   }
 
-  function renderSaved() {
-    byId("saved-sources").hidden = !sources.length;
-    sourceList.replaceChildren();
-    for (const source of sources) {
+  async function updateInstalled() {
+    const result = await invoke("manage_extension", { action: "list", args: {} });
+    installed = result.extensions;
+    renderInstalled();
+  }
+
+  async function manage(control, command, args) {
+    control.disabled = true;
+    try {
+      const result = await invoke("manage_extension", { action: command, args });
+      status.textContent = result.error || "";
+      await updateInstalled();
+      if (command === "install" || command === "remove") renderCatalog();
+    } catch (error) {
+      status.textContent = String(error);
+    } finally {
+      control.disabled = false;
+    }
+  }
+
+  function renderInstalled() {
+    installedList.replaceChildren();
+    byId("installed-extensions").hidden = !installed.length;
+    for (const extension of installed) {
       const row = document.createElement("li");
-      row.className = "chapter-row extension-row";
-      row.append(textBlock(source.name, `${source.language} · ${source.extension}`), action("Remove", () => {
-        const updated = sources.filter(item => item.key !== source.key);
-        if (!store(sourcesKey, updated)) return;
-        sources = updated;
-        renderSaved();
-        renderCatalog();
-      }));
-      sourceList.append(row);
+      row.className = "extension-card";
+      const packageName = extension.packageName;
+      const description = extension.error || (extension.trusted ? "Trusted" : extension.signer ? "Trust required" : "");
+      row.append(textBlock(extension.name, description));
+      const controls = document.createElement("div");
+      controls.className = "extension-source";
+      if (!extension.trusted && extension.signer) {
+        const fingerprint = document.createElement("small");
+        fingerprint.className = "signer";
+        fingerprint.textContent = `SHA-256 ${extension.signer}. Trusted code runs inside Rustayomi.`;
+        row.append(fingerprint);
+        const trust = action("Trust signer", () => manage(trust, "trust", { packageName, signer: extension.signer }));
+        controls.append(trust);
+      }
+      const remove = action("Remove extension", () => manage(remove, "remove", { packageName }));
+      controls.append(remove);
+      row.append(controls);
+      for (const source of extension.sources || []) {
+        const line = document.createElement("div");
+        line.className = "extension-source";
+        const sourceId = source.id;
+        const toggle = action(source.enabled ? "Disable" : "Enable", () =>
+          manage(toggle, "enable", { packageName, sourceId, enabled: !source.enabled }));
+        line.append(textBlock(source.name, source.language), toggle);
+        if (source.enabled) line.append(action("Browse", () => browse({ packageName, sourceId, name: source.name })));
+        row.append(line);
+      }
+      installedList.append(row);
     }
   }
 
@@ -147,29 +185,19 @@ export function setupExtensions(invoke) {
     const summary = document.createElement("summary");
     summary.append(textBlock(extension.name, `${extension.versionName} · API ${extension.extensionLib}`));
     detail.append(summary);
-    const download = action("Download APK", async () => {
-      try {
-        await invoke("open_extension_apk", { address: extension.resources.apkUrl });
-      } catch (error) {
-        status.textContent = String(error);
-      }
-    });
-    detail.append(download);
+    const previous = installed.find(item => item.packageName === extension.packageName);
+    const install = action(previous ? "Install update" : "Install", () => manage(install, "install", {
+      packageName: extension.packageName,
+      address: extension.resources.apkUrl,
+      signer: catalog.signingKey,
+    }));
+    install.disabled = previous?.version === extension.versionName;
+    if (install.disabled) install.textContent = "Installed";
+    detail.append(install);
     for (const source of extension.sources) {
-      const key = `${extension.packageName}:${source.id}`;
-      const saved = sources.some(item => item.key === key);
       const line = document.createElement("div");
       line.className = "extension-source";
-      const add = action(saved ? "Saved" : "Save source", () => {
-        const updated = [...sources, { ...source, key, extension: extension.name }];
-        if (!store(sourcesKey, updated)) return;
-        sources = updated;
-        add.textContent = "Saved";
-        add.disabled = true;
-        renderSaved();
-      });
-      add.disabled = saved;
-      line.append(textBlock(source.name, source.language), add);
+      line.append(textBlock(source.name, source.language));
       detail.append(line);
     }
     row.append(detail);
@@ -189,6 +217,6 @@ export function setupExtensions(invoke) {
     renderCatalog();
   };
   renderRepositories();
-  renderSaved();
+  updateInstalled().catch(error => { status.textContent = String(error); });
   if (!repositories.length) status.textContent = "Add a repository URL to browse extensions.";
 }

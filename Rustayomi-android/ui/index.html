@@ -37,11 +37,18 @@
         <ul id="extensions" class="results chapter-list"></ul>
         <button id="more-extensions" type="button" class="secondary-button more-button" hidden>Show more</button>
       </section>
-      <section id="saved-sources" hidden>
-        <div class="results-bar"><h2>Saved sources</h2></div>
-        <ul id="source-list" class="results chapter-list"></ul>
+      <section id="installed-extensions" hidden>
+        <div class="results-bar"><h2>Installed extensions</h2></div>
+        <ul id="installed-list" class="results chapter-list"></ul>
       </section>
     </section>
+    <form id="source-search" role="search" hidden>
+      <label class="search-field">
+        <i class="icon icon-search" aria-hidden="true"></i>
+        <input id="source-query" type="search" placeholder="Search this source" aria-label="Search this source" maxlength="200">
+      </label>
+      <button class="search-submit">Search</button>
+    </form>
     <label id="library-filter" class="search-field" hidden>
       <i class="icon icon-search" aria-hidden="true"></i>
       <input id="library-query" type="search" placeholder="Search your library" aria-label="Search your library">
@@ -69,6 +76,7 @@
       <button id="retry" class="secondary-button" type="button" hidden>Try again</button>
     </div>
     <ul id="results" class="results"></ul>
+    <button id="more-manga" class="secondary-button more-button" type="button" hidden>Load more</button>
     <section id="reader" aria-label="Chapter reader" hidden>
       <img id="page-image" alt="">
       <nav class="reader-controls" aria-label="Reader controls">

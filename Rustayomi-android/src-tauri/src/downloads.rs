@@ -6,6 +6,9 @@ use std::{
 use serde::{Deserialize, Serialize};
 use tokio::{fs, sync::Mutex};
 
+use crate::host;
+use tauri::AppHandle;
+
 use crate::offline::{Chapter, Manga, Result};
 use uuid::Uuid;
 
@@ -67,6 +70,45 @@ impl Downloads {
             .await
             .map(Some)
             .map_err(|_| "Could not read the downloaded page.".into())
+    }
+
+    pub async fn save(
+        &self,
+        app: &AppHandle,
+        manga: Manga,
+        chapter: Chapter,
+        progress: impl Fn(usize, usize),
+    ) -> Result<Download> {
+        let id = chapter_directory(&chapter.id)?;
+        let _transfer = self.transfer.lock().await;
+        let destination = self.root.join(&id);
+        if let Some(download) = read_manifest(&destination).await? {
+            return Ok(download);
+        }
+
+        let pages = host::page_count(app, &chapter).await?;
+        let staging = self.root.join("staging").join(id);
+        fs::create_dir_all(&staging).await.map_err(|_| "Could not create download storage.")?;
+        let download = Download { manga, chapter, pages };
+        let result = async {
+            progress(0, pages);
+            for index in 0..pages {
+                let bytes = host::page(app, &download.chapter, index).await?;
+                fs::write(staging.join(index.to_string()), bytes)
+                    .await.map_err(|_| "Could not save a downloaded page.")?;
+                progress(index + 1, pages);
+            }
+            let manifest = serde_json::to_vec(&download).map_err(|_| "Could not save chapter details.")?;
+            fs::write(staging.join("chapter.json"), manifest)
+                .await.map_err(|_| "Could not save chapter details.")?;
+            fs::rename(&staging, destination)
+                .await.map_err(|_| "Could not finalize the download.")?;
+            Ok(download)
+        }.await;
+        if result.is_err() {
+            let _ = fs::remove_dir_all(staging).await;
+        }
+        result
     }
 
     pub async fn remove(&self, chapter_id: &str) -> Result<()> {

@@ -154,6 +154,8 @@ form { display: flex; gap: .45rem; }
 .extension-card summary > div { display: inline-block; }
 .extension-card small, .extension-row small { display: block; color: var(--muted); }
 .extension-source { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin-top: .5rem; }
+.extension-source > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.signer { overflow-wrap: anywhere; padding-top: .4rem; }
 .results { margin: 0; padding: 0; list-style: none; }
 .results:empty { display: none; }
 

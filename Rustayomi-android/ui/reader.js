@@ -75,6 +75,9 @@ let currentManga;
 let chapterSortAsc = false;
 let recentsFilter = "all";
 let activeSheetId = null;
+let selectionMode = false;
+const selectedChapterIds = new Set();
+let actionSheetChapter = null;
 let readerSheetScope = "series";
 let stripObserver = null;
 let stripBlobUrls = [];
@@ -229,6 +232,7 @@ const ICONS = {
   play: '<path d="M7 5.5v13l11-6.5-11-6.5Z" fill="currentColor"/>',
   download: '<path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>',
   checkCircle: '<circle cx="12" cy="12" r="9" fill="currentColor" opacity="0.2"/><path d="m8.5 12.2 2.3 2.3 4.8-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>',
   trash: '<path d="M4 6h16M9 6V4h6v2m-8 0 1 14h8l1-14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>',
 };
 
@@ -1069,18 +1073,244 @@ async function deleteDownload(id) {
   }
 }
 
+function availableChaptersForCurrent() {
+  if (!currentManga) return [];
+  const available = chapters.map(chapter => ({ manga: currentManga, chapter }));
+  const displayed = new Set(available.map(item => item.chapter.id));
+  available.push(...downloads.filter(item => item.manga.id === currentManga.id && !displayed.has(item.chapter.id)));
+  return available;
+}
+
+function readingOrderChapters(available) {
+  if (available.length <= 1) return [...available];
+  const firstNum = available[0]?.chapter?.chapterNumber;
+  const lastNum = available[available.length - 1]?.chapter?.chapterNumber;
+  if (Number.isFinite(firstNum) && Number.isFinite(lastNum) && firstNum < lastNum) {
+    return [...available];
+  }
+  return [...available].reverse();
+}
+
+function newChapterIdSet(mangaId) {
+  const info = savedMeta()[mangaId];
+  return new Set(Array.isArray(info?.newChapterIds) ? info.newChapterIds : []);
+}
+
+function setChaptersRead(ids, isRead) {
+  if (!ids.length) return;
+  const state = savedProgress();
+  for (const id of ids) {
+    if (isRead) {
+      state.finished[id] = true;
+    } else {
+      delete state.finished[id];
+      delete state.chapters[id];
+    }
+  }
+  writeStorage(progressKey, state);
+  if (isRead && currentManga) {
+    const meta = savedMeta();
+    const entry = meta[currentManga.id];
+    if (entry && Array.isArray(entry.newChapterIds)) {
+      const idSet = new Set(ids);
+      entry.newChapterIds = entry.newChapterIds.filter(id => !idSet.has(id));
+      writeStorage(metaKey, meta);
+    }
+  }
+  if (view.kind === "chapters") renderChaptersList();
+  else if (view.kind === "library") renderLibrary();
+  const label = ids.length === 1 ? "1 chapter" : `${ids.length} chapters`;
+  showToast(`Marked ${label} as ${isRead ? "read" : "unread"}`);
+}
+
+function queueBulkDownloads(items) {
+  const eligible = items.filter(({ chapter }) => {
+    if (!chapter.source || isDownloaded(chapter.id)) return false;
+    const active = transfers.get(chapter.id);
+    return !active || active.state === "failed";
+  });
+  if (!eligible.length) {
+    showToast("Selected chapters are already downloaded or queued");
+    return;
+  }
+  for (const { manga, chapter } of eligible) {
+    queueDownload(manga, chapter);
+  }
+  const label = eligible.length === 1 ? "1 chapter" : `${eligible.length} chapters`;
+  showToast(`Queued ${label} for download`);
+}
+
+function enterSelectionMode(initialId = null) {
+  selectionMode = true;
+  selectedChapterIds.clear();
+  if (initialId) selectedChapterIds.add(initialId);
+  document.body.classList.add("selection-active");
+  byId("selection-bar").hidden = false;
+  updateSelectionBar();
+  if (view.kind === "chapters") renderChaptersList();
+}
+
+function exitSelectionMode() {
+  if (!selectionMode) return;
+  selectionMode = false;
+  selectedChapterIds.clear();
+  document.body.classList.remove("selection-active");
+  byId("selection-bar").hidden = true;
+  if (view.kind === "chapters") renderChaptersList();
+}
+
+function updateSelectionBar() {
+  const available = availableChaptersForCurrent();
+  const count = selectedChapterIds.size;
+  byId("selection-count").textContent = `${count} selected`;
+  const allSelected = available.length > 0 && count === available.length;
+  byId("selection-all").textContent = allSelected ? "Deselect all" : "Select all";
+  byId("selection-mark-read").disabled = count === 0;
+  byId("selection-mark-unread").disabled = count === 0;
+  byId("selection-download").disabled = count === 0;
+}
+
+function computeDownloadOptionTargets() {
+  const available = availableChaptersForCurrent();
+  const ordered = readingOrderChapters(available);
+  const saved = savedProgress();
+  const newIds = currentManga ? newChapterIdSet(currentManga.id) : new Set();
+
+  const downloadable = item => Boolean(item.chapter.source) && !isDownloaded(item.chapter.id);
+  const unread = ordered.filter(item => !saved.finished[item.chapter.id] && downloadable(item));
+  const newItems = ordered.filter(item => newIds.has(item.chapter.id) && downloadable(item));
+  const allItems = ordered.filter(downloadable);
+  const downloadedItems = available.filter(item => isDownloaded(item.chapter.id));
+
+  return {
+    "next-1": unread.slice(0, 1),
+    "next-5": unread.slice(0, 5),
+    "next-10": unread.slice(0, 10),
+    new: newItems,
+    unread,
+    all: allItems,
+    "delete-all": downloadedItems,
+  };
+}
+
+function openDownloadSheet() {
+  const targets = computeDownloadOptionTargets();
+  byId("download-sheet-subtitle").textContent = currentManga?.title || "";
+  for (const key of ["next-1", "next-5", "next-10", "new", "unread", "all"]) {
+    const count = targets[key].length;
+    byId(`dl-count-${key}`).textContent = count ? `${count}` : "None";
+    const btn = document.querySelector(`[data-dl-option="${key}"]`);
+    if (btn) btn.disabled = count === 0;
+  }
+  const delCount = targets["delete-all"].length;
+  byId("dl-option-delete").hidden = delCount === 0;
+  byId("dl-count-delete").textContent = delCount ? `${delCount}` : "";
+  openSheet("download-sheet");
+}
+
+function openMarkSheet() {
+  const available = availableChaptersForCurrent();
+  const saved = savedProgress();
+  const readCount = available.filter(item => saved.finished[item.chapter.id]).length;
+  const unreadCount = available.length - readCount;
+  byId("mark-count-unread").textContent = unreadCount ? `${unreadCount} unread` : "All read";
+  byId("mark-count-read").textContent = readCount ? `${readCount} read` : "None read";
+  document.querySelector('[data-mark-action="all-read"]').disabled = unreadCount === 0;
+  document.querySelector('[data-mark-action="all-unread"]').disabled = readCount === 0;
+  openSheet("mark-sheet");
+}
+
+function previousChaptersInReadingOrder(chapterId) {
+  const ordered = readingOrderChapters(availableChaptersForCurrent());
+  const idx = ordered.findIndex(item => item.chapter.id === chapterId);
+  if (idx < 0) return [];
+  return ordered.slice(0, idx + 1);
+}
+
+function openChapterActionSheet(manga, chapter) {
+  actionSheetChapter = { manga, chapter };
+  const saved = savedProgress();
+  const isRead = Boolean(saved.finished[chapter.id]);
+  const downloaded = isDownloaded(chapter.id);
+  const prevList = previousChaptersInReadingOrder(chapter.id);
+
+  byId("chapter-action-title").textContent = chapter.label;
+  byId("chapter-action-subtitle").textContent = manga.title;
+  byId("ch-act-toggle-read").querySelector("span").textContent = isRead ? "Mark as unread" : "Mark as read";
+  byId("ch-act-prev-count").textContent = `${prevList.length} chapter${prevList.length === 1 ? "" : "s"}`;
+  byId("ch-act-download").querySelector("span").textContent = downloaded ? "Delete download" : "Download chapter";
+  byId("ch-act-download").disabled = !downloaded && !chapter.source;
+  openSheet("chapter-action-sheet");
+}
+
 function chapterRow({ manga, chapter }, showMangaTitle) {
   const saved = savedProgress();
   const finished = Boolean(saved.finished[chapter.id]);
   const page = saved.chapters[chapter.id];
+  const isChapterView = !showMangaTitle && view.kind === "chapters";
+  const isSelected = isChapterView && selectionMode && selectedChapterIds.has(chapter.id);
+  const isNew = isChapterView && !finished && newChapterIdSet(manga.id).has(chapter.id);
 
   const row = document.createElement("li");
-  row.className = finished ? "chapter-row is-read" : "chapter-row";
+  row.className = [
+    "chapter-row",
+    finished ? "is-read" : "",
+    isSelected ? "is-selected" : "",
+  ].filter(Boolean).join(" ");
 
   const open = document.createElement("button");
   open.type = "button";
   open.className = "chapter-open";
-  open.onclick = () => navigate({ kind: "reader", manga, chapter });
+
+  let longPressTimer = null;
+  let longPressed = false;
+  if (isChapterView) {
+    open.addEventListener("touchstart", () => {
+      longPressed = false;
+      longPressTimer = setTimeout(() => {
+        longPressed = true;
+        if (selectionMode) {
+          if (selectedChapterIds.has(chapter.id)) selectedChapterIds.delete(chapter.id);
+          else selectedChapterIds.add(chapter.id);
+          updateSelectionBar();
+          renderChaptersList();
+        } else {
+          openChapterActionSheet(manga, chapter);
+        }
+      }, 450);
+    }, { passive: true });
+    const clearLP = () => { if (longPressTimer) { clearTimeout(longPressTimer); longPressTimer = null; } };
+    open.addEventListener("touchend", clearLP, { passive: true });
+    open.addEventListener("touchmove", clearLP, { passive: true });
+    open.addEventListener("touchcancel", clearLP, { passive: true });
+    open.addEventListener("contextmenu", event => {
+      event.preventDefault();
+      openChapterActionSheet(manga, chapter);
+    });
+  }
+
+  open.onclick = () => {
+    if (longPressed) {
+      longPressed = false;
+      return;
+    }
+    if (isChapterView && selectionMode) {
+      if (selectedChapterIds.has(chapter.id)) selectedChapterIds.delete(chapter.id);
+      else selectedChapterIds.add(chapter.id);
+      updateSelectionBar();
+      renderChaptersList();
+      return;
+    }
+    navigate({ kind: "reader", manga, chapter });
+  };
+
+  if (isChapterView && selectionMode) {
+    const check = document.createElement("span");
+    check.className = "chapter-check";
+    check.setAttribute("aria-hidden", "true");
+    if (isSelected) check.append(svgEl(ICONS.check));
+    open.append(check);
+  }
 
   if (showMangaTitle) {
     const thumb = document.createElement("div");
@@ -1093,6 +1323,12 @@ function chapterRow({ manga, chapter }, showMangaTitle) {
   copy.className = "list-row-copy";
   const heading = document.createElement("strong");
   heading.textContent = showMangaTitle ? manga.title : chapter.label;
+  if (isNew) {
+    const tag = document.createElement("span");
+    tag.className = "chapter-new-tag";
+    tag.textContent = "NEW";
+    heading.append(tag);
+  }
   copy.append(heading);
 
   const progressText = finished ? "Read" : (Number.isInteger(page) ? `Page ${page + 1}` : "");
@@ -1119,14 +1355,22 @@ function chapterRow({ manga, chapter }, showMangaTitle) {
 }
 
 function renderChaptersList() {
-  const available = chapters.map(chapter => ({ manga: currentManga, chapter }));
-  const displayed = new Set(available.map(item => item.chapter.id));
-  available.push(...downloads.filter(item => item.manga.id === view.manga.id && !displayed.has(item.chapter.id)));
+  const available = availableChaptersForCurrent();
+  const saved = savedProgress();
+  const unreadCount = available.filter(item => !saved.finished[item.chapter.id]).length;
 
   const ordered = chapterSortAsc ? [...available].reverse() : available;
   byId("results-heading").textContent = available.length
     ? `${available.length} chapter${available.length === 1 ? "" : "s"}`
     : (view.manga.source ? "Chapters" : "Downloaded chapters");
+  const submeta = byId("results-submeta");
+  submeta.hidden = !available.length;
+  submeta.textContent = unreadCount === available.length
+    ? ""
+    : (unreadCount === 0 ? "All read" : `${unreadCount} unread`);
+
+  byId("chapter-download-btn").hidden = !available.length;
+  byId("chapter-mark-btn").hidden = !available.length;
   byId("chapter-sort-btn").hidden = available.length <= 1;
 
   clearResults();
@@ -1137,16 +1381,19 @@ function renderChaptersList() {
   const start = byId("start-reading");
   start.hidden = !available.length;
   if (!start.hidden) {
-    const saved = savedProgress();
+    const inOrder = readingOrderChapters(available);
     const lastForManga = saved.history.find(item => item.manga?.id === currentManga.id)
       || (saved.last?.manga?.id === currentManga.id ? saved.last : null);
-    const matching = available.find(item => item.chapter.id === lastForManga?.chapter?.id);
-    const first = matching || available[available.length - 1] || available[0];
+    const matching = lastForManga && !saved.finished[lastForManga.chapter?.id]
+      ? available.find(item => item.chapter.id === lastForManga.chapter.id)
+      : null;
+    const nextUnread = inOrder.find(item => !saved.finished[item.chapter.id]);
+    const target = matching || nextUnread || inOrder[0];
     start.replaceChildren(
       svgEl(ICONS.play),
-      document.createTextNode(matching ? "Resume" : "Start reading"),
+      document.createTextNode(matching || unreadCount < available.length ? "Resume" : "Start reading"),
     );
-    start.onclick = () => navigate({ kind: "reader", manga: first.manga, chapter: first.chapter });
+    start.onclick = () => navigate({ kind: "reader", manga: target.manga, chapter: target.chapter });
   }
 }
 
@@ -1198,9 +1445,19 @@ async function loadChapters(manga) {
     readerMangaChapters = [...chapters];
     readerMangaChaptersId = currentManga.id;
     syncLibraryEntry(currentManga);
+    const prevMeta = savedMeta()[currentManga.id];
+    const freshIds = chapters.map(ch => ch.id);
+    let newChapterIds = Array.isArray(prevMeta?.newChapterIds) ? prevMeta.newChapterIds : [];
+    if (Array.isArray(prevMeta?.chapterIds) && prevMeta.chapterIds.length) {
+      const prevSet = new Set(prevMeta.chapterIds);
+      const discovered = freshIds.filter(id => !prevSet.has(id));
+      const freshSet = new Set(freshIds);
+      newChapterIds = Array.from(new Set([...newChapterIds.filter(id => freshSet.has(id)), ...discovered]));
+    }
     updateMangaMeta(currentManga.id, {
       totalChapters: chapters.length,
-      chapterIds: chapters.map(ch => ch.id),
+      chapterIds: freshIds,
+      newChapterIds,
     });
     showManga(currentManga);
     renderChaptersList();
@@ -1265,6 +1522,7 @@ function show(state) {
   releaseImage();
   closeMenu();
   closeSheets();
+  exitSelectionMode();
   setStatus();
   clearResults();
   document.body.classList.remove("reader-chrome-hidden");
@@ -1326,6 +1584,9 @@ function show(state) {
   byId("source-search").hidden = !isSourceBrowse;
   byId("manga-details").hidden = !isChapters;
   byId("results-bar").hidden = !isChapters;
+  byId("results-submeta").hidden = true;
+  byId("chapter-download-btn").hidden = true;
+  byId("chapter-mark-btn").hidden = true;
   byId("chapter-sort-btn").hidden = true;
   byId("start-reading").hidden = true;
   byId("reader").hidden = !isReader;
@@ -1774,9 +2035,104 @@ for (const chip of document.querySelectorAll("[data-recents-tab]")) {
   };
 }
 
+byId("chapter-download-btn").onclick = openDownloadSheet;
+byId("chapter-mark-btn").onclick = openMarkSheet;
 byId("chapter-sort-btn").onclick = () => {
   chapterSortAsc = !chapterSortAsc;
   renderChaptersList();
+};
+
+for (const btn of document.querySelectorAll("[data-dl-option]")) {
+  btn.onclick = async () => {
+    const key = btn.dataset.dlOption;
+    const targets = computeDownloadOptionTargets();
+    closeSheets();
+    if (key === "delete-all") {
+      const items = targets["delete-all"];
+      for (const { chapter } of items) {
+        await deleteDownload(chapter.id);
+      }
+      if (items.length) showToast(`Deleted ${items.length} download${items.length === 1 ? "" : "s"}`);
+      return;
+    }
+    queueBulkDownloads(targets[key] || []);
+  };
+}
+
+for (const btn of document.querySelectorAll("[data-mark-action]")) {
+  btn.onclick = () => {
+    const action = btn.dataset.markAction;
+    closeSheets();
+    if (action === "select") {
+      enterSelectionMode();
+      return;
+    }
+    const available = availableChaptersForCurrent();
+    const ids = available.map(item => item.chapter.id);
+    if (action === "all-read") setChaptersRead(ids, true);
+    else if (action === "all-unread") setChaptersRead(ids, false);
+  };
+}
+
+byId("ch-act-toggle-read").onclick = () => {
+  if (!actionSheetChapter) return;
+  const { chapter } = actionSheetChapter;
+  const isRead = Boolean(savedProgress().finished[chapter.id]);
+  closeSheets();
+  setChaptersRead([chapter.id], !isRead);
+};
+byId("ch-act-prev-read").onclick = () => {
+  if (!actionSheetChapter) return;
+  const ids = previousChaptersInReadingOrder(actionSheetChapter.chapter.id).map(item => item.chapter.id);
+  closeSheets();
+  setChaptersRead(ids, true);
+};
+byId("ch-act-prev-unread").onclick = () => {
+  if (!actionSheetChapter) return;
+  const ids = previousChaptersInReadingOrder(actionSheetChapter.chapter.id).map(item => item.chapter.id);
+  closeSheets();
+  setChaptersRead(ids, false);
+};
+byId("ch-act-download").onclick = () => {
+  if (!actionSheetChapter) return;
+  const { manga, chapter } = actionSheetChapter;
+  closeSheets();
+  if (isDownloaded(chapter.id)) deleteDownload(chapter.id);
+  else queueDownload(manga, chapter);
+};
+byId("ch-act-select").onclick = () => {
+  if (!actionSheetChapter) return;
+  const id = actionSheetChapter.chapter.id;
+  closeSheets();
+  enterSelectionMode(id);
+};
+
+byId("selection-close").onclick = exitSelectionMode;
+byId("selection-all").onclick = () => {
+  const available = availableChaptersForCurrent();
+  if (selectedChapterIds.size === available.length) {
+    selectedChapterIds.clear();
+  } else {
+    for (const { chapter } of available) selectedChapterIds.add(chapter.id);
+  }
+  updateSelectionBar();
+  renderChaptersList();
+};
+byId("selection-mark-read").onclick = () => {
+  const ids = Array.from(selectedChapterIds);
+  exitSelectionMode();
+  setChaptersRead(ids, true);
+};
+byId("selection-mark-unread").onclick = () => {
+  const ids = Array.from(selectedChapterIds);
+  exitSelectionMode();
+  setChaptersRead(ids, false);
+};
+byId("selection-download").onclick = () => {
+  const chosen = new Set(selectedChapterIds);
+  const items = readingOrderChapters(availableChaptersForCurrent()).filter(item => chosen.has(item.chapter.id));
+  exitSelectionMode();
+  queueBulkDownloads(items);
 };
 
 overflowBtn.onclick = event => {

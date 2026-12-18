@@ -190,10 +190,21 @@
     </section>
 
     <div id="results-bar" class="results-bar" hidden>
-      <h2 id="results-heading"></h2>
-      <button id="chapter-sort-btn" class="icon-btn small-icon-btn" type="button" aria-label="Reverse chapter order" hidden>
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </button>
+      <div class="results-heading-stack">
+        <h2 id="results-heading"></h2>
+        <span id="results-submeta" class="section-meta" hidden></span>
+      </div>
+      <div class="results-bar-actions">
+        <button id="chapter-download-btn" class="icon-btn small-icon-btn" type="button" aria-label="Download chapters" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="chapter-mark-btn" class="icon-btn small-icon-btn" type="button" aria-label="Mark chapters read or unread" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 4.5 4.5L18 7m-4.5 9.5L21 9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="chapter-sort-btn" class="icon-btn small-icon-btn" type="button" aria-label="Reverse chapter order" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
     </div>
 
     <div class="status-area">
@@ -269,6 +280,22 @@
     </button>
   </nav>
 
+  <!-- Chapter Multi-Select Action Bar -->
+  <div id="selection-bar" class="selection-bar" role="toolbar" aria-label="Selected chapter actions" hidden>
+    <div class="selection-bar-top">
+      <button id="selection-close" class="icon-btn small-icon-btn" type="button" aria-label="Exit selection">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <span id="selection-count" class="selection-count">0 selected</span>
+      <button id="selection-all" class="text-action-btn" type="button">Select all</button>
+    </div>
+    <div class="selection-bar-actions">
+      <button id="selection-mark-read" class="tonal-pill-btn" type="button">Mark read</button>
+      <button id="selection-mark-unread" class="tonal-pill-btn" type="button">Mark unread</button>
+      <button id="selection-download" class="primary-pill-btn" type="button">Download</button>
+    </div>
+  </div>
+
   <!-- Toast notification -->
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
 
@@ -320,6 +347,72 @@
         </div>
       </div>
       <p class="sheet-hint">Double-tap any page to toggle zoom. When zoomed in, drag to pan freely.</p>
+    </div>
+  </aside>
+
+  <!-- Bulk Download Bottom Sheet -->
+  <aside id="download-sheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="download-sheet-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <div class="sheet-title-stack">
+        <h2 id="download-sheet-title">Download chapters</h2>
+        <span id="download-sheet-subtitle" class="sheet-subtitle"></span>
+      </div>
+      <button type="button" class="icon-btn small-icon-btn sheet-close" data-close-sheet aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div class="sheet-radio-list" id="download-sheet-options">
+        <button type="button" class="sheet-option" data-dl-option="next-1"><span>Next unread chapter</span><span class="section-meta" id="dl-count-next-1"></span></button>
+        <button type="button" class="sheet-option" data-dl-option="next-5"><span>Next 5 unread</span><span class="section-meta" id="dl-count-next-5"></span></button>
+        <button type="button" class="sheet-option" data-dl-option="next-10"><span>Next 10 unread</span><span class="section-meta" id="dl-count-next-10"></span></button>
+        <button type="button" class="sheet-option" data-dl-option="new"><span>New chapters</span><span class="section-meta" id="dl-count-new"></span></button>
+        <button type="button" class="sheet-option" data-dl-option="unread"><span>All unread</span><span class="section-meta" id="dl-count-unread"></span></button>
+        <button type="button" class="sheet-option" data-dl-option="all"><span>All chapters</span><span class="section-meta" id="dl-count-all"></span></button>
+        <button type="button" class="sheet-option sheet-option-danger" data-dl-option="delete-all" id="dl-option-delete" hidden><span>Delete all downloads</span><span class="section-meta" id="dl-count-delete"></span></button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bulk Mark Read/Unread Bottom Sheet -->
+  <aside id="mark-sheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="mark-sheet-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <h2 id="mark-sheet-title">Chapters</h2>
+      <button type="button" class="icon-btn small-icon-btn sheet-close" data-close-sheet aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div class="sheet-radio-list">
+        <button type="button" class="sheet-option" data-mark-action="select"><span>Select chapters…</span><span class="section-meta">Multi-select</span></button>
+        <button type="button" class="sheet-option" data-mark-action="all-read"><span>Mark all as read</span><span class="section-meta" id="mark-count-unread"></span></button>
+        <button type="button" class="sheet-option" data-mark-action="all-unread"><span>Mark all as unread</span><span class="section-meta" id="mark-count-read"></span></button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Single Chapter Action Sheet (Long-press or menu) -->
+  <aside id="chapter-action-sheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="chapter-action-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <div class="sheet-title-stack">
+        <h2 id="chapter-action-title">Chapter</h2>
+        <span id="chapter-action-subtitle" class="sheet-subtitle"></span>
+      </div>
+      <button type="button" class="icon-btn small-icon-btn sheet-close" data-close-sheet aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div class="sheet-radio-list">
+        <button type="button" class="sheet-option" id="ch-act-toggle-read"><span>Mark as read</span></button>
+        <button type="button" class="sheet-option" id="ch-act-prev-read"><span>Mark previous as read</span><span class="section-meta" id="ch-act-prev-count"></span></button>
+        <button type="button" class="sheet-option" id="ch-act-prev-unread"><span>Mark previous as unread</span></button>
+        <button type="button" class="sheet-option" id="ch-act-download"><span>Download chapter</span></button>
+        <button type="button" class="sheet-option" id="ch-act-select"><span>Select multiple chapters</span></button>
+      </div>
     </div>
   </aside>
 

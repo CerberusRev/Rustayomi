@@ -106,9 +106,16 @@ class ExtensionPlugin(activity: Activity) : Plugin(activity) {
                 val result = source.getMangaUpdate(entry, emptyList(), true, true)
                 mapOf("manga" to manga(pkg, source, result.manga, entry.url),
                     "entries" to result.chapters.map { chapter ->
-                        mapOf("id" to itemId(pkg, sourceId, chapter.url), "url" to chapter.url,
-                            "label" to chapter.name, "title" to "",
-                            "source" to mapOf("packageName" to pkg, "sourceId" to sourceId))
+                        mapOf(
+                            "id" to itemId(pkg, sourceId, chapter.url),
+                            "url" to chapter.url,
+                            "label" to chapter.name,
+                            "title" to "",
+                            "scanlator" to chapter.scanlator?.takeIf { it.isNotBlank() },
+                            "dateUpload" to chapter.date_upload.takeIf { it > 0L },
+                            "chapterNumber" to chapter.chapter_number.takeIf { it >= 0f },
+                            "source" to mapOf("packageName" to pkg, "sourceId" to sourceId),
+                        )
                     })
             }
             "open", "page" -> {
@@ -143,8 +150,13 @@ class ExtensionPlugin(activity: Activity) : Plugin(activity) {
         "id" to itemId(pkg, source.id.toString(), url),
         "url" to url,
         "title" to manga.title,
+        "author" to manga.author?.takeIf { it.isNotBlank() },
+        "artist" to manga.artist?.takeIf { it.isNotBlank() },
+        "genre" to manga.genre?.takeIf { it.isNotBlank() },
+        "status" to manga.status.takeIf { it > 0 },
         "description" to manga.description,
         "cover" to manga.thumbnail_url,
+        "sourceName" to source.name,
         "source" to mapOf("packageName" to pkg, "sourceId" to source.id.toString()),
     )
 

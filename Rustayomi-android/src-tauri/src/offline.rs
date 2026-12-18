@@ -17,6 +17,16 @@ pub struct Manga {
     pub source: Option<Source>,
     cover: Option<String>,
     description: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    author: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    artist: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    genre: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    status: Option<i32>,
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "sourceName")]
+    source_name: Option<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -26,4 +36,10 @@ pub struct Chapter {
     title: String,
     pub url: Option<String>,
     pub source: Option<Source>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    scanlator: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "dateUpload")]
+    date_upload: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none", rename = "chapterNumber")]
+    chapter_number: Option<f32>,
 }

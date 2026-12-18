@@ -22,7 +22,11 @@ const compilerOptions = `kotlin {
         jvmTarget.set(org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8)
     }
 }`;
+const packaging = `android {
+    packaging.resources.excludes.add("META-INF/versions/9/OSGI-INF/MANIFEST.MF")
+}`;
 let app = await readFile(appPath, "utf8");
 if (legacyOptions.test(app)) app = `${app.replace(legacyOptions, "")}\n${compilerOptions}\n`;
 else if (!app.includes(compilerOptions)) throw new Error("Could not migrate the generated Android Kotlin options.");
+if (!app.includes(packaging)) app += `\n${packaging}\n`;
 await writeFile(appPath, app);

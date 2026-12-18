@@ -31,7 +31,7 @@ JDK 17, Android SDK and NDK, and set `ANDROID_HOME` and `NDK_HOME`. From this di
 npm ci
 npm run tauri -- android init --ci
 node scripts/prepare-android.mjs
-npm run tauri -- android build --ci --debug --apk true --target aarch64
+npm run tauri -- android build --ci --debug --apk true --split-per-abi --target aarch64
 ```
 
 The APK is under `src-tauri/gen/android/app/build/outputs/apk/`.

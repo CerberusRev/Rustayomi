@@ -33,6 +33,7 @@ pub struct Manga {
 pub struct Chapter {
     pub id: String,
     pub label: String,
+    #[serde(default)]
     title: String,
     pub url: Option<String>,
     pub source: Option<Source>,

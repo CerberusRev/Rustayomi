@@ -1,10 +1,11 @@
 use std::{
     io::ErrorKind,
     path::{Path, PathBuf},
+    time::Duration,
 };
 
 use serde::{Deserialize, Serialize};
-use tokio::{fs, sync::Mutex};
+use tokio::{fs, sync::Mutex, time::sleep};
 
 use crate::host;
 use tauri::AppHandle;
@@ -86,14 +87,15 @@ impl Downloads {
             return Ok(download);
         }
 
-        let pages = host::page_count(app, &chapter).await?;
-        let staging = self.root.join("staging").join(id);
+        let pages = fetch_page_count_with_retry(app, &chapter).await?;
+        let staging = self.root.join("staging").join(&id);
+        let _ = fs::remove_dir_all(&staging).await;
         fs::create_dir_all(&staging).await.map_err(|_| "Could not create download storage.")?;
         let download = Download { manga, chapter, pages };
         let result = async {
             progress(0, pages);
             for index in 0..pages {
-                let bytes = host::page(app, &download.chapter, index).await?;
+                let bytes = fetch_page_with_retry(app, &download.chapter, index, pages).await?;
                 fs::write(staging.join(index.to_string()), bytes)
                     .await.map_err(|_| "Could not save a downloaded page.")?;
                 progress(index + 1, pages);
@@ -128,6 +130,46 @@ impl Downloads {
         let _ = fs::remove_dir_all(staging).await;
         Ok(())
     }
+}
+
+async fn fetch_page_count_with_retry(app: &AppHandle, chapter: &Chapter) -> Result<usize> {
+    let delays = [Duration::from_millis(700), Duration::from_millis(1800)];
+    let mut last_error = String::new();
+    for attempt in 0..=delays.len() {
+        match host::page_count(app, chapter).await {
+            Ok(count) => return Ok(count),
+            Err(error) => {
+                last_error = error;
+                if let Some(delay) = delays.get(attempt) {
+                    sleep(*delay).await;
+                }
+            }
+        }
+    }
+    Err(format!("Could not load chapter pages: {last_error}"))
+}
+
+async fn fetch_page_with_retry(
+    app: &AppHandle,
+    chapter: &Chapter,
+    index: usize,
+    total: usize,
+) -> Result<Vec<u8>> {
+    let delays = [Duration::from_millis(700), Duration::from_millis(1800)];
+    let mut last_error = String::new();
+    for attempt in 0..=delays.len() {
+        let refresh = attempt == delays.len();
+        match host::page_with_refresh(app, chapter, index, refresh).await {
+            Ok(bytes) => return Ok(bytes),
+            Err(error) => {
+                last_error = error;
+                if let Some(delay) = delays.get(attempt) {
+                    sleep(*delay).await;
+                }
+            }
+        }
+    }
+    Err(format!("Page {}/{} failed: {last_error}", index + 1, total))
 }
 
 fn chapter_directory(chapter_id: &str) -> Result<String> {

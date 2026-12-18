@@ -23,6 +23,15 @@ async fn manage_extension(app: AppHandle, action: String, args: Value) -> Result
 }
 
 #[tauri::command]
+async fn open_source_webview(app: AppHandle, source: Source, url: Option<String>) -> Result<Value> {
+    let mut args = host::source_args(&source);
+    if let Some(url) = url {
+        args["url"] = json!(url);
+    }
+    host::execute(&app, "webview", args).await
+}
+
+#[tauri::command]
 async fn browse_source(app: AppHandle, source: Source, query: String, page: u32) -> Result<Value> {
     if page == 0 || query.chars().count() > 200 {
         return Err("Invalid source search.".into());
@@ -98,7 +107,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            fetch_extension_catalog, manage_extension, browse_source, source_chapters,
+            fetch_extension_catalog, manage_extension, open_source_webview, browse_source, source_chapters,
             source_cover, open_chapter, page_image, list_downloads, download_chapter, remove_download,
         ])
         .run(tauri::generate_context!())

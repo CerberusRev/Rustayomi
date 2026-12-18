@@ -7,12 +7,15 @@ import okhttp3.HttpUrl
 
 class AndroidCookieJar : CookieJar {
 
-    private val manager = CookieManager.getInstance()
+    private val manager = CookieManager.getInstance().apply {
+        setAcceptCookie(true)
+    }
 
     override fun saveFromResponse(url: HttpUrl, cookies: List<Cookie>) {
         val urlString = url.toString()
 
         cookies.forEach { manager.setCookie(urlString, it.toString()) }
+        manager.flush()
     }
 
     override fun loadForRequest(url: HttpUrl): List<Cookie> {
@@ -23,7 +26,7 @@ class AndroidCookieJar : CookieJar {
         val cookies = manager.getCookie(url.toString())
 
         return if (cookies != null && cookies.isNotEmpty()) {
-            cookies.split(";").mapNotNull { Cookie.parse(url, it) }
+            cookies.split(";").mapNotNull { Cookie.parse(url, it.trim()) }
         } else {
             emptyList()
         }

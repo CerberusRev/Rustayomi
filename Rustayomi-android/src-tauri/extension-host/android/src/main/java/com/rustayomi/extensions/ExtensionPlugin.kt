@@ -1,7 +1,23 @@
 package com.rustayomi.extensions
 
+import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.Application
+import android.app.Dialog
+import android.content.Context
+import android.graphics.Color
+import android.text.TextUtils
 import android.util.LruCache
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.LinearLayout
+import android.widget.TextView
 import app.tauri.annotation.Command
 import app.tauri.annotation.TauriPlugin
 import app.tauri.plugin.Invoke
@@ -16,27 +32,33 @@ import eu.kanade.tachiyomi.source.online.HttpSource
 import java.io.File
 import java.nio.charset.StandardCharsets.UTF_8
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.json.Json
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import okhttp3.Response
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektModule
 import uy.kohesive.injekt.api.InjektRegistrar
 import uy.kohesive.injekt.api.addSingletonFactory
 
+@OptIn(ExperimentalSerializationApi::class)
 @TauriPlugin
-class ExtensionPlugin(activity: Activity) : Plugin(activity) {
-    private val app = activity.application
+class ExtensionPlugin(private val hostActivity: Activity) : Plugin(hostActivity) {
+    private val app: Application = hostActivity.application
+    private val network = NetworkHelper(app)
     private val extensions = InstalledExtensions(app)
     private val worker = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val pageCache = LruCache<String, List<Page>>(8)
+    private val pageCache = LruCache<String, List<Page>>(24)
+    private val imageCounter = AtomicLong(System.currentTimeMillis())
     private val images = File(app.cacheDir, "extension-images").apply {
         deleteRecursively()
         mkdirs()
@@ -45,9 +67,17 @@ class ExtensionPlugin(activity: Activity) : Plugin(activity) {
     init {
         Injekt.importModule(object : InjektModule {
             override fun InjektRegistrar.registerInjectables() {
-                addSingletonFactory { app }
-                addSingletonFactory { NetworkHelper(app) }
-                addSingletonFactory { Json { ignoreUnknownKeys = true; isLenient = true } }
+                addSingletonFactory<Application> { app }
+                addSingletonFactory<Context> { app }
+                addSingletonFactory { network }
+                addSingletonFactory {
+                    Json {
+                        ignoreUnknownKeys = true
+                        explicitNulls = false
+                        isLenient = true
+                        coerceInputValues = true
+                    }
+                }
             }
         })
     }
@@ -90,6 +120,18 @@ class ExtensionPlugin(activity: Activity) : Plugin(activity) {
         val sourceId = args.getString("sourceId")
         val source = extensions.source(pkg, sourceId)
         return when (command) {
+            "webview" -> {
+                val online = source as? HttpSource ?: error("This source does not have a website to open.")
+                val requested = args.optString("url").takeIf { it.isNotBlank() }
+                val rawUrl = when {
+                    requested == null -> online.getHomeUrl()
+                    requested.startsWith("http://") || requested.startsWith("https://") -> requested
+                    else -> online.baseUrl.trimEnd('/') + "/" + requested.trimStart('/')
+                }
+                val valid = rawUrl.toHttpUrlOrNull() ?: error("Invalid source URL.")
+                require(valid.scheme == "http" || valid.scheme == "https") { "Unsupported website URL." }
+                openWebView(online.name, valid.toString(), online.headers.toMap())
+            }
             "browse" -> {
                 val page = args.getInt("page")
                 val query = args.getString("query")
@@ -113,7 +155,7 @@ class ExtensionPlugin(activity: Activity) : Plugin(activity) {
                             "title" to "",
                             "scanlator" to chapter.scanlator?.takeIf { it.isNotBlank() },
                             "dateUpload" to chapter.date_upload.takeIf { it > 0L },
-                            "chapterNumber" to chapter.chapter_number.takeIf { it >= 0f },
+                            "chapterNumber" to chapter.chapter_number.takeIf { it.isFinite() && it >= 0f },
                             "source" to mapOf("packageName" to pkg, "sourceId" to sourceId),
                         )
                     })
@@ -121,6 +163,9 @@ class ExtensionPlugin(activity: Activity) : Plugin(activity) {
             "open", "page" -> {
                 val chapterUrl = args.getString("url")
                 val key = itemId(pkg, sourceId, chapterUrl)
+                if (args.optBoolean("refresh", false)) {
+                    pageCache.remove(key)
+                }
                 val pages = pageCache.get(key) ?: source.getPageList(SChapter.create().apply {
                     url = chapterUrl
                     name = args.getString("label")
@@ -132,18 +177,155 @@ class ExtensionPlugin(activity: Activity) : Plugin(activity) {
                 else {
                     val page = pages.getOrNull(args.getInt("page")) ?: error("Invalid chapter page.")
                     val online = source as? HttpSource ?: error("This source does not provide HTTP page images.")
-                    if (page.imageUrl == null) page.imageUrl = online.getImageUrl(page)
-                    imageFile(online.getImage(page), 24L * 1024 * 1024)
+                    if (page.imageUrl.isNullOrBlank()) page.imageUrl = online.getImageUrl(page)
+                    imageFile(online.getImage(page), 32L * 1024 * 1024)
                 }
             }
             "cover" -> {
                 val online = source as? HttpSource ?: error("This source does not provide HTTP covers.")
-                val address = args.getString("url").toHttpUrlOrNull() ?: error("Invalid cover URL.")
+                val rawUrl = args.getString("url").trim().replace(" ", "%20")
+                val resolved = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) rawUrl
+                    else online.baseUrl.trimEnd('/') + "/" + rawUrl.trimStart('/')
+                val address = resolved.toHttpUrlOrNull() ?: error("Invalid cover URL.")
                 val request = Request.Builder().url(address).headers(online.headers).build()
-                imageFile(online.client.newCall(request).awaitSuccess(), 2L * 1024 * 1024)
+                imageFile(online.client.newCall(request).awaitSuccess(), 15L * 1024 * 1024)
             }
             else -> error("Unknown extension operation.")
         }
+    }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    private suspend fun openWebView(title: String, targetUrl: String, headers: Map<String, String>): Map<String, Any> {
+        val result = CompletableDeferred<Map<String, Any>>()
+        hostActivity.runOnUiThread {
+            try {
+                if (hostActivity.isFinishing || hostActivity.isDestroyed) {
+                    result.completeExceptionally(IllegalStateException("Activity is no longer available."))
+                    return@runOnUiThread
+                }
+                val density = hostActivity.resources.displayMetrics.density
+                fun dp(value: Int) = (value * density).toInt()
+
+                val dialog = Dialog(hostActivity, android.R.style.Theme_DeviceDefault_NoActionBar_Fullscreen)
+                val root = LinearLayout(hostActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundColor(Color.parseColor("#141122"))
+                    fitsSystemWindows = true
+                }
+
+                val urlView = TextView(hostActivity).apply {
+                    text = targetUrl
+                    setTextColor(Color.parseColor("#ABA2C4"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    isSingleLine = true
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+
+                val titleView = TextView(hostActivity).apply {
+                    text = title
+                    setTextColor(Color.parseColor("#F0ECF9"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f)
+                    isSingleLine = true
+                    ellipsize = TextUtils.TruncateAt.END
+                }
+
+                val titleStack = LinearLayout(hostActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    addView(titleView)
+                    addView(urlView)
+                }
+
+                val webView = WebView(hostActivity).apply {
+                    layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f)
+                    setBackgroundColor(Color.parseColor("#141122"))
+                }
+
+                fun actionLabel(label: String, onClick: () -> Unit) = TextView(hostActivity).apply {
+                    text = label
+                    setTextColor(Color.parseColor("#C0A3FF"))
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                    setPadding(dp(12), dp(8), dp(12), dp(8))
+                    gravity = Gravity.CENTER
+                    setOnClickListener { onClick() }
+                }
+
+                val reloadBtn = actionLabel("Reload") { webView.reload() }
+                val doneBtn = actionLabel("Done") { dialog.dismiss() }
+
+                val topBar = LinearLayout(hostActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setBackgroundColor(Color.parseColor("#1D182F"))
+                    setPadding(dp(16), dp(10), dp(8), dp(10))
+                    addView(titleStack)
+                    addView(reloadBtn)
+                    addView(doneBtn)
+                }
+
+                val cookieManager = CookieManager.getInstance()
+                cookieManager.setAcceptCookie(true)
+                cookieManager.setAcceptThirdPartyCookies(webView, true)
+
+                val ua = headers.entries.firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }?.value
+                    ?: network.defaultUserAgent
+                webView.settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    useWideViewPort = true
+                    loadWithOverviewMode = true
+                    userAgentString = ua
+                }
+
+                var currentUrl = targetUrl
+                webView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                        val scheme = request.url?.scheme?.lowercase()
+                        return scheme != "http" && scheme != "https"
+                    }
+
+                    override fun onPageFinished(view: WebView, url: String?) {
+                        if (!url.isNullOrBlank()) {
+                            currentUrl = url
+                            urlView.text = url
+                        }
+                        cookieManager.flush()
+                    }
+                }
+
+                root.addView(topBar)
+                root.addView(webView)
+                dialog.setContentView(root)
+
+                dialog.setOnKeyListener { _, keyCode, event ->
+                    if (keyCode == KeyEvent.KEYCODE_BACK && event.action == KeyEvent.ACTION_UP) {
+                        if (webView.canGoBack()) {
+                            webView.goBack()
+                            true
+                        } else {
+                            dialog.dismiss()
+                            true
+                        }
+                    } else false
+                }
+
+                dialog.setOnDismissListener {
+                    cookieManager.flush()
+                    runCatching {
+                        root.removeView(webView)
+                        webView.stopLoading()
+                        webView.destroy()
+                    }
+                    result.complete(mapOf("closed" to true, "url" to currentUrl))
+                }
+
+                dialog.show()
+                webView.loadUrl(targetUrl, headers)
+            } catch (error: Exception) {
+                result.completeExceptionally(error)
+            }
+        }
+        return result.await()
     }
 
     private fun manga(pkg: String, source: CatalogueSource, manga: SManga, url: String = manga.url) = mapOf(
@@ -165,7 +347,8 @@ class ExtensionPlugin(activity: Activity) : Plugin(activity) {
 
     private fun imageFile(response: Response, limit: Long): Map<String, String> = response.use {
         val body = it.body
-        val file = File.createTempFile("image-", ".bin", images)
+        images.mkdirs()
+        val file = File(images, "image-${imageCounter.incrementAndGet()}.bin")
         try {
             file.outputStream().use { output -> body.byteStream().copyBounded(output, limit) }
             require(file.length() > 0) { "The extension returned an empty image." }

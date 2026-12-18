@@ -17,7 +17,10 @@ const statusNames = {
 };
 
 const statusEl = byId("status");
+const statusActions = byId("status-actions");
 const retryBtn = byId("retry");
+const openWebViewBtn = byId("open-webview");
+const webviewTopBtn = byId("webview-btn");
 const results = byId("results");
 const previous = byId("previous");
 const next = byId("next");
@@ -32,7 +35,14 @@ const overflowMenu = byId("overflow-menu");
 const backdrop = byId("sheet-backdrop");
 
 const transferButtons = new Map();
+const queueRows = new Map();
 const transfers = new Map();
+const coverCache = new Map();
+const MAX_COVER_CACHE = 150;
+const MAX_CONCURRENT_COVERS = 4;
+const coverWaitQueue = [];
+let activeCoverLoads = 0;
+let toastTimer = null;
 const pendingCovers = new WeakMap();
 const coverObserver = new IntersectionObserver(entries => {
   for (const { target, isIntersecting } of entries) {
@@ -176,12 +186,38 @@ function clearResults() {
   for (const c of results.querySelectorAll(".cover")) coverObserver.unobserve(c);
   results.replaceChildren();
   transferButtons.clear();
+  queueRows.clear();
 }
 
-function setStatus(message = "", action) {
+function showToast(message, isError = false) {
+  const toast = byId("toast");
+  if (!toast || !message) return;
+  toast.textContent = message;
+  toast.className = isError ? "toast toast-error" : "toast";
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, isError ? 4500 : 2400);
+}
+
+function setStatus(message = "", action, webviewCtx = null) {
   statusEl.textContent = message;
   retryBtn.hidden = !action;
   retryBtn.onclick = action || null;
+  openWebViewBtn.hidden = !webviewCtx;
+  openWebViewBtn.onclick = webviewCtx
+    ? () => launchWebView(webviewCtx.source, webviewCtx.url, action)
+    : null;
+  statusActions.hidden = retryBtn.hidden && openWebViewBtn.hidden;
+}
+
+async function launchWebView(source, url, onClosed) {
+  if (!source) return;
+  try {
+    await invoke("open_source_webview", { source, url: url || null });
+    if (onClosed) onClosed();
+  } catch (error) {
+    setStatus(String(error), onClosed || null);
+  }
 }
 
 function releaseImage() {
@@ -207,23 +243,86 @@ function cover(manga) {
   return artwork;
 }
 
-async function loadCover(element, manga) {
-  if (!element.isConnected) return;
-  let url;
-  try {
-    const bytes = await invoke("source_cover", { source: manga.source, url: manga.cover });
-    if (!element.isConnected) return;
-    url = URL.createObjectURL(new Blob([bytes]));
-    const artwork = new Image();
-    artwork.alt = "";
-    artwork.src = url;
-    await artwork.decode();
-    if (element.isConnected) element.append(artwork);
-  } catch {
-    // Keep the gradient initial fallback when offline or unavailable.
-  } finally {
-    if (url) URL.revokeObjectURL(url);
+function coverCacheKey(manga) {
+  return `${manga.source.packageName}\0${manga.source.sourceId}\0${manga.cover}`;
+}
+
+function cacheCoverUrl(key, url) {
+  if (coverCache.has(key)) {
+    const existing = coverCache.get(key);
+    if (existing !== url) URL.revokeObjectURL(existing);
+    coverCache.delete(key);
   }
+  coverCache.set(key, url);
+  while (coverCache.size > MAX_COVER_CACHE) {
+    const oldestKey = coverCache.keys().next().value;
+    const oldestUrl = coverCache.get(oldestKey);
+    coverCache.delete(oldestKey);
+    if (oldestUrl) URL.revokeObjectURL(oldestUrl);
+  }
+}
+
+function attachCoverUrl(element, url) {
+  if (!element.isConnected || element.querySelector("img")) return;
+  const artwork = new Image();
+  artwork.alt = "";
+  artwork.src = url;
+  artwork.decoding = "async";
+  element.append(artwork);
+}
+
+function drainCoverQueue() {
+  while (activeCoverLoads < MAX_CONCURRENT_COVERS && coverWaitQueue.length) {
+    const task = coverWaitQueue.shift();
+    if (!task.element.isConnected) continue;
+    activeCoverLoads++;
+    fetchCoverTask(task).finally(() => {
+      activeCoverLoads--;
+      drainCoverQueue();
+    });
+  }
+}
+
+async function fetchCoverTask({ element, manga, key }) {
+  if (!element.isConnected) return;
+  const cached = coverCache.get(key);
+  if (cached) {
+    attachCoverUrl(element, cached);
+    return;
+  }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    if (!element.isConnected) return;
+    try {
+      const bytes = await invoke("source_cover", { source: manga.source, url: manga.cover });
+      if (!element.isConnected) return;
+      const url = URL.createObjectURL(new Blob([bytes]));
+      const artwork = new Image();
+      artwork.alt = "";
+      artwork.src = url;
+      try {
+        await artwork.decode();
+      } catch {
+        // Animated/non-standard images may still render even if decode() rejects.
+      }
+      cacheCoverUrl(key, url);
+      if (element.isConnected && !element.querySelector("img")) element.append(artwork);
+      return;
+    } catch {
+      if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 450));
+    }
+  }
+}
+
+function loadCover(element, manga) {
+  if (!element.isConnected) return;
+  const key = coverCacheKey(manga);
+  const cached = coverCache.get(key);
+  if (cached) {
+    attachCoverUrl(element, cached);
+    return;
+  }
+  coverWaitQueue.push({ element, manga, key });
+  drainCoverQueue();
 }
 
 function formatRelativeTime(timestamp) {
@@ -550,6 +649,10 @@ function renderRecents() {
   const showDownloads = recentsFilter === "all" || recentsFilter === "downloads";
   let count = 0;
 
+  if (showDownloads) {
+    count += appendActiveQueueSection();
+  }
+
   if (showHistory && history.length) {
     if (recentsFilter === "all") {
       const heading = document.createElement("li");
@@ -564,7 +667,7 @@ function renderRecents() {
   }
 
   if (showDownloads && downloads.length) {
-    if (recentsFilter === "all") {
+    if (recentsFilter === "all" || activeDownloadEntries().length > 0) {
       const heading = document.createElement("li");
       heading.className = "section-header";
       heading.innerHTML = '<h2 class="section-label">Downloaded chapters</h2>';
@@ -581,7 +684,7 @@ function renderRecents() {
   }
 
   if (!count) {
-    if (recentsFilter === "downloads") setStatus("No chapters are downloaded yet.");
+    if (recentsFilter === "downloads") setStatus("No active or downloaded chapters yet.");
     else if (recentsFilter === "history") setStatus("No reading history yet.");
     else setStatus("Recently read chapters and offline downloads will appear here.");
   } else {
@@ -658,7 +761,141 @@ function isDownloaded(id) {
   return downloads.some(item => item.chapter.id === id);
 }
 
+function activeDownloadEntries() {
+  return Array.from(transfers.values()).filter(item => item.state !== "deleting");
+}
+
+function updateDownloadBadge() {
+  const badge = byId("recents-badge");
+  if (!badge) return;
+  const count = activeDownloadEntries().length;
+  badge.hidden = !count;
+  badge.textContent = count > 99 ? "99+" : String(count);
+}
+
+function transferBadgeText(item) {
+  if (!item) return "";
+  if (item.state === "queued") return "Queued";
+  if (item.state === "deleting") return "…";
+  if (item.state === "failed") return "Retry";
+  if (item.total > 0) return `${item.done}/${item.total}`;
+  return "…";
+}
+
+function updateQueueRow(id) {
+  const refs = queueRows.get(id);
+  const item = transfers.get(id);
+  if (!refs || !item) return;
+  const statusText = item.state === "queued"
+    ? "Queued"
+    : item.state === "failed"
+      ? "Download failed"
+      : item.total > 0
+        ? `Downloading ${item.done} / ${item.total} pages`
+        : "Starting download…";
+  refs.subtitle.textContent = `${item.chapter.label} · ${statusText}`;
+  refs.progress.hidden = item.state === "failed";
+  if (item.total > 0) {
+    refs.progress.max = item.total;
+    refs.progress.value = item.done;
+  } else {
+    refs.progress.removeAttribute("value");
+  }
+  refs.error.hidden = !item.error;
+  refs.error.textContent = item.error || "";
+}
+
+function queueRowElement(item) {
+  const li = document.createElement("li");
+  li.className = "queue-row";
+
+  const top = document.createElement("div");
+  top.className = "queue-row-top";
+
+  const thumb = document.createElement("div");
+  thumb.className = "row-thumb";
+  thumb.append(cover(item.manga));
+
+  const copy = document.createElement("span");
+  copy.className = "list-row-copy";
+  const title = document.createElement("strong");
+  title.textContent = item.manga.title;
+  const subtitle = document.createElement("small");
+  copy.append(title, subtitle);
+
+  const actions = document.createElement("div");
+  actions.className = "queue-row-actions";
+  if (item.state === "failed") {
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "tonal-pill-btn";
+    retry.textContent = "Retry";
+    retry.onclick = () => {
+      transfers.delete(item.chapter.id);
+      queueDownload(item.manga, item.chapter);
+    };
+    const dismiss = document.createElement("button");
+    dismiss.type = "button";
+    dismiss.className = "icon-btn small-icon-btn";
+    dismiss.setAttribute("aria-label", "Dismiss failed download");
+    dismiss.append(svgEl(ICONS.trash));
+    dismiss.onclick = () => {
+      transfers.delete(item.chapter.id);
+      updateTransfer(item.chapter.id);
+      refreshDownloadViews();
+    };
+    actions.append(retry, dismiss);
+  } else if (item.state === "queued") {
+    const cancel = document.createElement("button");
+    cancel.type = "button";
+    cancel.className = "tonal-pill-btn";
+    cancel.textContent = "Cancel";
+    cancel.onclick = () => {
+      item.cancelled = true;
+      transfers.delete(item.chapter.id);
+      updateTransfer(item.chapter.id);
+      refreshDownloadViews();
+    };
+    actions.append(cancel);
+  }
+
+  top.append(thumb, copy, actions);
+
+  const progress = document.createElement("progress");
+  progress.className = "queue-progress";
+
+  const error = document.createElement("p");
+  error.className = "queue-error";
+
+  li.append(top, progress, error);
+  queueRows.set(item.chapter.id, { subtitle, progress, error });
+  updateQueueRow(item.chapter.id);
+  return li;
+}
+
+function appendActiveQueueSection() {
+  const entries = activeDownloadEntries();
+  if (!entries.length) return 0;
+  const heading = document.createElement("li");
+  heading.className = "section-header";
+  heading.innerHTML = `<h2 class="section-label">Download queue (${entries.length})</h2>`;
+  results.append(heading);
+  for (const item of entries) {
+    results.append(queueRowElement(item));
+  }
+  return entries.length;
+}
+
+function refreshDownloadViews() {
+  updateDownloadBadge();
+  if (view.kind === "downloads") renderDownloadsOnly();
+  else if (view.kind === "recents") renderRecents();
+  else if (view.kind === "library") renderLibrary();
+}
+
 function updateTransfer(id) {
+  updateDownloadBadge();
+  updateQueueRow(id);
   const entry = transferButtons.get(id);
   if (!entry) return;
   const { control, manga, chapter } = entry;
@@ -666,66 +903,98 @@ function updateTransfer(id) {
   const active = transfers.get(id);
   const label = downloaded ? "Delete download" : "Download";
   control.className = "chapter-dl-btn";
-  if (active) {
+  if (active && active.state !== "failed") {
     control.classList.add("active");
-    control.textContent = active;
+    control.textContent = transferBadgeText(active);
+  } else if (active && active.state === "failed") {
+    control.classList.add("active");
+    control.textContent = "Retry";
   } else if (downloaded) {
     control.classList.add("downloaded");
     control.replaceChildren(svgEl(view.kind === "downloads" || view.kind === "recents" ? ICONS.trash : ICONS.checkCircle));
   } else {
     control.replaceChildren(svgEl(ICONS.download));
   }
-  control.setAttribute("aria-label", `${active || label}: ${manga.title}, ${chapter.label}`);
-  control.disabled = Boolean(active) || (!downloaded && !chapter.source);
-  control.onclick = downloaded ? () => deleteDownload(chapter.id) : () => queueDownload(manga, chapter);
+  control.setAttribute("aria-label", `${(active && transferBadgeText(active)) || label}: ${manga.title}, ${chapter.label}`);
+  control.disabled = Boolean(active && active.state !== "failed") || (!downloaded && !chapter.source);
+  control.onclick = active?.state === "failed"
+    ? () => { transfers.delete(id); queueDownload(manga, chapter); }
+    : downloaded
+      ? () => deleteDownload(chapter.id)
+      : () => queueDownload(manga, chapter);
 }
 
 function queueDownload(manga, chapter) {
   const id = chapter.id;
-  if (transfers.has(id) || isDownloaded(id)) return;
-  transfers.set(id, "…");
+  const existing = transfers.get(id);
+  if ((existing && existing.state !== "failed") || isDownloaded(id)) return;
+  const job = {
+    manga,
+    chapter,
+    state: "queued",
+    done: 0,
+    total: 0,
+    error: "",
+    cancelled: false,
+  };
+  transfers.set(id, job);
   updateTransfer(id);
+  if (view.kind === "downloads" || view.kind === "recents") refreshDownloadViews();
+
   queue = queue.then(async () => {
+    if (job.cancelled || transfers.get(id) !== job) return;
     try {
       const progress = new window.__TAURI__.core.Channel();
       progress.onmessage = ([done, total]) => {
-        if (!transfers.has(id)) return;
-        transfers.set(id, `${done}/${total}`);
+        if (transfers.get(id) !== job) return;
+        job.state = "downloading";
+        job.done = done;
+        job.total = total;
         updateTransfer(id);
       };
-      transfers.set(id, "0%");
+      job.state = "downloading";
       updateTransfer(id);
+      if (view.kind === "downloads" || view.kind === "recents") refreshDownloadViews();
       const download = await invoke("download_chapter", { manga, chapter, progress });
       if (!isDownloaded(id)) downloads.push(download);
-      if (view.kind === "downloads") renderDownloadsOnly();
-      if (view.kind === "recents") renderRecents();
-      if (view.kind === "library") renderLibrary();
-    } catch (error) {
-      if (view.kind === "chapters" || view.kind === "downloads" || view.kind === "recents") {
-        setStatus(String(error));
-      }
-    } finally {
       transfers.delete(id);
       updateTransfer(id);
+      refreshDownloadViews();
+      showToast(`Downloaded ${chapter.label}`);
+    } catch (error) {
+      if (transfers.get(id) !== job) return;
+      const msg = String(error);
+      job.state = "failed";
+      job.error = msg;
+      updateTransfer(id);
+      refreshDownloadViews();
+      showToast(`${chapter.label} failed: ${msg}`, true);
     }
   });
 }
 
 async function deleteDownload(id) {
-  transfers.set(id, "…");
+  const existing = downloads.find(item => item.chapter.id === id);
+  transfers.set(id, {
+    manga: existing?.manga,
+    chapter: existing?.chapter || { id, label: "" },
+    state: "deleting",
+    done: 0,
+    total: 0,
+    error: "",
+    cancelled: false,
+  });
   updateTransfer(id);
   try {
     await invoke("remove_download", { chapterId: id });
     downloads = downloads.filter(item => item.chapter.id !== id);
+    transfers.delete(id);
     if (view.kind === "chapters") renderChaptersList();
-    else if (view.kind === "downloads") renderDownloadsOnly();
-    else if (view.kind === "recents") renderRecents();
-    else if (view.kind === "library") renderLibrary();
+    else refreshDownloadViews();
   } catch (error) {
-    setStatus(String(error));
-  } finally {
     transfers.delete(id);
     updateTransfer(id);
+    showToast(String(error), true);
   }
 }
 
@@ -817,8 +1086,17 @@ function renderDownloadsOnly() {
   );
   clearResults();
   results.className = "results chapter-list";
-  results.append(...sorted.map(item => chapterRow(item, true)));
-  setStatus(sorted.length ? "" : "No chapters are downloaded.");
+  const queuedCount = appendActiveQueueSection();
+  if (sorted.length) {
+    if (queuedCount > 0) {
+      const heading = document.createElement("li");
+      heading.className = "section-header";
+      heading.innerHTML = '<h2 class="section-label">Downloaded chapters</h2>';
+      results.append(heading);
+    }
+    results.append(...sorted.map(item => chapterRow(item, true)));
+  }
+  setStatus(queuedCount || sorted.length ? "" : "No active or downloaded chapters.");
 }
 
 async function loadDownloads() {
@@ -854,7 +1132,9 @@ async function loadChapters(manga) {
     showManga(currentManga);
     renderChaptersList();
   } catch (error) {
-    if (token === requestId) setStatus(String(error), () => loadChapters(manga));
+    if (token === requestId) {
+      setStatus(String(error), () => loadChapters(manga), { source: manga.source, url: manga.url });
+    }
   }
 }
 
@@ -877,7 +1157,9 @@ async function loadBrowse(page) {
     moreManga.hidden = !listing.next;
     moreManga.onclick = () => loadBrowse(listing.next);
   } catch (error) {
-    if (token === requestId) setStatus(String(error), () => loadBrowse(page));
+    if (token === requestId) {
+      setStatus(String(error), () => loadBrowse(page), { source, url: null });
+    }
   }
 }
 
@@ -951,6 +1233,13 @@ function show(state) {
   }
 
   byId("library-filter-btn").hidden = !isLibrary;
+  const activeWebviewSource = isSourceBrowse
+    ? { source: state.source, url: null, reload: () => loadBrowse(1) }
+    : (isChapters && state.manga?.source ? { source: state.manga.source, url: state.manga.url, reload: () => loadChapters(state.manga) } : null);
+  webviewTopBtn.hidden = !activeWebviewSource;
+  webviewTopBtn.onclick = activeWebviewSource
+    ? () => launchWebView(activeWebviewSource.source, activeWebviewSource.url, activeWebviewSource.reload)
+    : null;
   byId("repos-btn").hidden = !isBrowseHub;
   byId("overflow-btn").hidden = isReader;
   byId("menu-display-item").hidden = !isLibrary;

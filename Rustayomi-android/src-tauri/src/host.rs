@@ -44,8 +44,20 @@ pub async fn page_count(app: &AppHandle, chapter: &Chapter) -> Result<usize> {
 }
 
 pub async fn page(app: &AppHandle, chapter: &Chapter, page: usize) -> Result<Vec<u8>> {
+    page_with_refresh(app, chapter, page, false).await
+}
+
+pub async fn page_with_refresh(
+    app: &AppHandle,
+    chapter: &Chapter,
+    page: usize,
+    refresh: bool,
+) -> Result<Vec<u8>> {
     let mut args = chapter_args(chapter)?;
     args["page"] = json!(page);
+    if refresh {
+        args["refresh"] = json!(true);
+    }
     image(app, "page", args).await
 }
 

@@ -82,6 +82,29 @@ let lastWindowScrollY = 0;
 let lastStripScrollY = 0;
 const pagedPrefetchCache = new Map();
 let categoriesSheetManga = null;
+let sourceFiltersKey = null;
+let sourceDefaultFilters = [];
+let sourceFilterDraft = [];
+let sourceFiltersActive = false;
+let sourceBrowseMode = "popular";
+let sourceSupportsLatest = false;
+
+const NSFW_TAGS = new Set([
+  "hentai",
+  "pornographic",
+  "erotica",
+  "adult",
+  "smut",
+  "nsfw",
+  "18+",
+  "doujinshi",
+  "explicit",
+]);
+
+function isNsfwTitle(manga) {
+  const tags = (manga?.genre || "").split(",").map(s => s.trim().toLocaleLowerCase()).filter(Boolean);
+  return tags.some(tag => NSFW_TAGS.has(tag));
+}
 let requestId = 0;
 let pageCount = 0;
 let currentPage = 0;
@@ -807,6 +830,7 @@ function renderLibrary() {
 
   const enriched = library.map(manga => ({ manga, stats: mangaStats(manga, progress, meta) }));
   const filtered = enriched.filter(({ manga, stats }) => {
+    if (appSettings.hideNsfwContent && isNsfwTitle(manga)) return false;
     if (activeLibraryCategory === "default" && getMangaCategoryIds(manga.id).length > 0) return false;
     if (activeLibraryCategory !== "all" && activeLibraryCategory !== "default" && !getMangaCategoryIds(manga.id).includes(activeLibraryCategory)) {
       return false;
@@ -1783,16 +1807,268 @@ async function loadChapters(manga) {
   }
 }
 
+function cloneFilters(list) {
+  return JSON.parse(JSON.stringify(Array.isArray(list) ? list : []));
+}
+
+function countModifiedFilters(current, defaults) {
+  if (!Array.isArray(current)) return 0;
+  let count = 0;
+  for (let i = 0; i < current.length; i++) {
+    const cur = current[i];
+    const def = defaults?.[i];
+    if (!cur) continue;
+    if (cur.type === "group") {
+      count += countModifiedFilters(cur.children, def?.children);
+    } else if (cur.type === "tristate" || cur.type === "checkbox" || cur.type === "select" || cur.type === "text") {
+      if (def && cur.state !== def.state) count++;
+    } else if (cur.type === "sort") {
+      if (def && JSON.stringify(cur.state) !== JSON.stringify(def.state)) count++;
+    }
+  }
+  return count;
+}
+
+function updateSourceBrowseToolbar() {
+  const isBrowse = view.kind === "browse";
+  byId("source-mode-bar").hidden = !isBrowse;
+  const hasFilters = sourceFilterDraft.length > 0;
+  const activeCount = sourceFiltersActive ? countModifiedFilters(sourceFilterDraft, sourceDefaultFilters) : 0;
+  byId("source-filter-btn").hidden = !isBrowse || !hasFilters;
+  byId("source-filter-dot").hidden = activeCount === 0;
+
+  const popBtn = byId("source-mode-popular");
+  const latestBtn = byId("source-mode-latest");
+  const filterChip = byId("source-mode-filters");
+  const hasQueryOrFilters = Boolean(view.query) || activeCount > 0;
+  popBtn.setAttribute("aria-selected", String(!hasQueryOrFilters && sourceBrowseMode === "popular"));
+  latestBtn.hidden = !sourceSupportsLatest;
+  latestBtn.setAttribute("aria-selected", String(!hasQueryOrFilters && sourceBrowseMode === "latest"));
+  filterChip.hidden = !hasFilters;
+  filterChip.setAttribute("aria-pressed", String(activeCount > 0));
+  filterChip.textContent = activeCount > 0 ? `Filters (${activeCount})` : "Filters";
+
+  if (isBrowse) {
+    byId("compact-subtitle").textContent = view.query
+      ? `Search: ${view.query}`
+      : activeCount > 0
+        ? `Filtered (${activeCount})`
+        : sourceBrowseMode === "latest" ? "Latest" : "Popular";
+  }
+}
+
+async function loadSourceFilters(source, forceRefresh = false) {
+  if (!source) return;
+  const key = `${source.packageName}\0${source.sourceId}`;
+  if (!forceRefresh && sourceFiltersKey === key) {
+    updateSourceBrowseToolbar();
+    return;
+  }
+  sourceFiltersKey = key;
+  sourceDefaultFilters = [];
+  sourceFilterDraft = [];
+  sourceFiltersActive = false;
+  sourceSupportsLatest = Boolean(source.supportsLatest);
+  updateSourceBrowseToolbar();
+  try {
+    const res = await invoke("source_filters", { source });
+    if (sourceFiltersKey !== key) return;
+    sourceDefaultFilters = Array.isArray(res?.filters) ? res.filters : [];
+    sourceFilterDraft = cloneFilters(sourceDefaultFilters);
+    sourceSupportsLatest = Boolean(res?.supportsLatest);
+    updateSourceBrowseToolbar();
+    if (activeSheetId === "source-filter-sheet") renderSourceFilterSheet();
+  } catch {
+    // Source may not expose filters; leave filter button hidden.
+  }
+}
+
+function renderFilterNodes(container, nodes, defaults, nested = false) {
+  for (let i = 0; i < nodes.length; i++) {
+    const node = nodes[i];
+    const def = defaults?.[i];
+    if (!node) continue;
+    if (node.type === "header") {
+      if (!node.name) continue;
+      const h = document.createElement("div");
+      h.className = "src-filter-header";
+      h.textContent = node.name;
+      container.append(h);
+    } else if (node.type === "separator") {
+      const hr = document.createElement("hr");
+      hr.className = "src-filter-sep";
+      container.append(hr);
+    } else if (node.type === "select") {
+      const row = document.createElement("label");
+      row.className = "src-filter-row";
+      const lbl = document.createElement("span");
+      lbl.className = "src-filter-label";
+      lbl.textContent = node.name;
+      const sel = document.createElement("select");
+      sel.className = "src-filter-select";
+      (node.values || []).forEach((val, idx) => {
+        const opt = document.createElement("option");
+        opt.value = String(idx);
+        opt.textContent = val;
+        opt.selected = Number(node.state) === idx;
+        sel.append(opt);
+      });
+      sel.onchange = () => { node.state = Number(sel.value); };
+      row.append(lbl, sel);
+      container.append(row);
+    } else if (node.type === "text") {
+      const row = document.createElement("label");
+      row.className = "src-filter-row";
+      const lbl = document.createElement("span");
+      lbl.className = "src-filter-label";
+      lbl.textContent = node.name;
+      const wrap = document.createElement("div");
+      wrap.className = "pill-search compact-search";
+      const inp = document.createElement("input");
+      inp.type = "text";
+      inp.value = node.state || "";
+      inp.placeholder = node.name;
+      inp.oninput = () => { node.state = inp.value; };
+      wrap.append(inp);
+      row.append(lbl, wrap);
+      container.append(row);
+    } else if (node.type === "checkbox") {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "filter-chip";
+      chip.setAttribute("aria-pressed", String(Boolean(node.state)));
+      chip.textContent = node.state ? `✓ ${node.name}` : node.name;
+      chip.onclick = () => {
+        node.state = !node.state;
+        chip.setAttribute("aria-pressed", String(Boolean(node.state)));
+        chip.textContent = node.state ? `✓ ${node.name}` : node.name;
+      };
+      container.append(chip);
+    } else if (node.type === "tristate") {
+      const chip = document.createElement("button");
+      chip.type = "button";
+      chip.className = "tristate-chip";
+      const syncTri = () => {
+        const st = Number(node.state) || 0;
+        chip.dataset.state = String(st);
+        chip.textContent = st === 1 ? `✓ ${node.name}` : st === 2 ? `✕ ${node.name}` : node.name;
+      };
+      syncTri();
+      chip.onclick = () => {
+        node.state = ((Number(node.state) || 0) + 1) % 3;
+        syncTri();
+      };
+      container.append(chip);
+    } else if (node.type === "sort") {
+      const details = document.createElement("details");
+      details.className = "src-filter-group";
+      const summary = document.createElement("summary");
+      const title = document.createElement("span");
+      title.textContent = node.name;
+      const meta = document.createElement("span");
+      meta.className = "src-filter-group-meta";
+      const syncSortMeta = () => {
+        const st = node.state;
+        meta.textContent = st && node.values?.[st.index]
+          ? `${node.values[st.index]} ${st.ascending ? "↑" : "↓"}`
+          : "";
+      };
+      syncSortMeta();
+      summary.append(title, meta);
+      const body = document.createElement("div");
+      body.className = "src-filter-group-body stacked";
+      const renderSortRows = () => {
+        body.replaceChildren();
+        (node.values || []).forEach((val, idx) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "sheet-option";
+          const selected = node.state?.index === idx;
+          btn.setAttribute("aria-checked", String(selected));
+          const label = document.createElement("span");
+          label.textContent = val;
+          const ind = document.createElement("span");
+          ind.className = "sort-dir-indicator";
+          ind.textContent = selected ? (node.state.ascending ? "↑" : "↓") : "";
+          btn.append(label, ind);
+          btn.onclick = () => {
+            if (node.state?.index === idx) {
+              node.state = { index: idx, ascending: !node.state.ascending };
+            } else {
+              node.state = { index: idx, ascending: false };
+            }
+            syncSortMeta();
+            renderSortRows();
+          };
+          body.append(btn);
+        });
+      };
+      renderSortRows();
+      details.append(summary, body);
+      container.append(details);
+    } else if (node.type === "group") {
+      const details = document.createElement("details");
+      details.className = "src-filter-group";
+      const summary = document.createElement("summary");
+      const title = document.createElement("span");
+      title.textContent = node.name;
+      const meta = document.createElement("span");
+      meta.className = "src-filter-group-meta";
+      const activeInGroup = countModifiedFilters(node.children, def?.children);
+      meta.textContent = activeInGroup > 0 ? `${activeInGroup} active` : `${(node.children || []).length}`;
+      summary.append(title, meta);
+      const body = document.createElement("div");
+      const allChips = (node.children || []).every(c => c.type === "checkbox" || c.type === "tristate");
+      body.className = allChips ? "src-filter-group-body" : "src-filter-group-body stacked";
+      renderFilterNodes(body, node.children || [], def?.children, true);
+      details.append(summary, body);
+      container.append(details);
+    }
+  }
+}
+
+function renderSourceFilterSheet() {
+  byId("source-filter-title").textContent = `${view.source?.name || "Source"} filters`;
+  byId("source-filter-subtitle").textContent = "Tap tags to cycle: Include (✓) → Exclude (✕) → Ignore";
+  const body = byId("source-filter-body");
+  body.replaceChildren();
+  if (!sourceFilterDraft.length) {
+    const hint = document.createElement("p");
+    hint.className = "sheet-hint";
+    hint.textContent = "This source does not provide custom filters.";
+    body.append(hint);
+    return;
+  }
+  const stack = document.createElement("div");
+  stack.className = "src-filter-stack";
+  renderFilterNodes(stack, sourceFilterDraft, sourceDefaultFilters, false);
+  body.append(stack);
+}
+
 async function loadBrowse(page) {
   const token = ++requestId;
   const { source, query } = view;
+  if (page === 1) clearResults();
   moreManga.hidden = true;
-  setStatus(query ? "Searching…" : "Loading manga…");
+  updateSourceBrowseToolbar();
+  const activeCount = sourceFiltersActive ? countModifiedFilters(sourceFilterDraft, sourceDefaultFilters) : 0;
+  setStatus(query || activeCount > 0 ? "Searching…" : "Loading manga…");
   try {
-    const listing = await invoke("browse_source", { source, query, page });
+    const listing = await invoke("browse_source", {
+      source,
+      query,
+      page,
+      mode: sourceBrowseMode,
+      filters: activeCount > 0 ? sourceFilterDraft : null,
+    });
     if (token !== requestId) return;
+    if (typeof listing.supportsLatest === "boolean") {
+      sourceSupportsLatest = listing.supportsLatest;
+      updateSourceBrowseToolbar();
+    }
     const savedIds = new Set(savedLibrary().map(item => item.id));
     for (const entry of listing.entries) {
+      if (appSettings.hideNsfwContent && isNsfwTitle(entry)) continue;
       const inLib = savedIds.has(entry.id);
       if (appSettings.hideInLibraryBrowse && inLib) continue;
       results.append(mangaTile(entry, {
@@ -1895,6 +2171,7 @@ function show(state) {
   }
 
   byId("library-filter-btn").hidden = !isLibrary;
+  byId("source-filter-btn").hidden = !isSourceBrowse;
   byId("reader-settings-btn").hidden = !isReader;
   byId("settings-help-btn").hidden = !isSettingsRoot;
   const activeWebviewSource = isSourceBrowse
@@ -1915,6 +2192,7 @@ function show(state) {
   byId("browse-hub").hidden = !isBrowseHub;
   byId("settings-view").hidden = !isSettings;
   byId("source-search").hidden = !isSourceBrowse;
+  byId("source-mode-bar").hidden = !isSourceBrowse;
   byId("manga-details").hidden = !isChapters;
   byId("results-bar").hidden = !isChapters;
   byId("results-submeta").hidden = true;
@@ -1951,8 +2229,13 @@ function show(state) {
     settingsApi.open(state.category || null);
   }
   if (isSourceBrowse) {
+    const nextKey = `${state.source?.packageName}\0${state.source?.sourceId}`;
+    if (sourceFiltersKey !== nextKey) {
+      sourceBrowseMode = "popular";
+    }
     sourceQuery.value = state.query || "";
     sourceQuery.placeholder = `Search ${state.source?.name || "source"}`;
+    loadSourceFilters(state.source, false);
     loadBrowse(1);
   }
   if (isChapters) {
@@ -2421,6 +2704,48 @@ byId("source-search").onsubmit = event => {
   const state = { ...view, query: sourceQuery.value.trim() };
   history.replaceState(state, "");
   show(state);
+};
+
+byId("source-mode-popular").onclick = () => {
+  sourceBrowseMode = "popular";
+  sourceFiltersActive = false;
+  sourceFilterDraft = cloneFilters(sourceDefaultFilters);
+  const state = { ...view, query: "" };
+  sourceQuery.value = "";
+  history.replaceState(state, "");
+  view = state;
+  loadBrowse(1);
+};
+
+byId("source-mode-latest").onclick = () => {
+  sourceBrowseMode = "latest";
+  sourceFiltersActive = false;
+  sourceFilterDraft = cloneFilters(sourceDefaultFilters);
+  const state = { ...view, query: "" };
+  sourceQuery.value = "";
+  history.replaceState(state, "");
+  view = state;
+  loadBrowse(1);
+};
+
+const openSourceFilterSheet = () => {
+  renderSourceFilterSheet();
+  openSheet("source-filter-sheet");
+};
+byId("source-filter-btn").onclick = openSourceFilterSheet;
+byId("source-mode-filters").onclick = openSourceFilterSheet;
+
+byId("source-filter-reset").onclick = async () => {
+  sourceFiltersActive = false;
+  await loadSourceFilters(view.source, true);
+  renderSourceFilterSheet();
+  showToast("Filters reset");
+};
+
+byId("source-filter-apply").onclick = () => {
+  sourceFiltersActive = countModifiedFilters(sourceFilterDraft, sourceDefaultFilters) > 0;
+  closeSheets();
+  loadBrowse(1);
 };
 
 libraryQuery.addEventListener("input", renderLibrary);

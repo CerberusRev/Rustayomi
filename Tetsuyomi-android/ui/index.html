@@ -25,6 +25,10 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M6 12h12m-8 6h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
           <span class="filter-dot" id="filter-dot" hidden></span>
         </button>
+        <button id="source-filter-btn" class="icon-btn" type="button" aria-label="Source filters" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M6 12h12m-8 6h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span class="filter-dot" id="source-filter-dot" hidden></span>
+        </button>
         <button id="reader-settings-btn" class="icon-btn" type="button" aria-label="Reader settings" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </button>
@@ -179,7 +183,7 @@
       <input id="backup-file-input" type="file" accept=".json,application/json" hidden>
     </section>
 
-    <!-- Single Source Search -->
+    <!-- Single Source Search & Filters -->
     <form id="source-search" class="source-search-form" role="search" hidden>
       <div class="pill-search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.8-3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
@@ -187,6 +191,11 @@
       </div>
       <button class="primary-pill-btn" type="submit">Search</button>
     </form>
+    <div id="source-mode-bar" class="chip-row source-mode-bar" hidden>
+      <button id="source-mode-popular" type="button" class="filter-chip" aria-selected="true">Popular</button>
+      <button id="source-mode-latest" type="button" class="filter-chip" aria-selected="false" hidden>Latest</button>
+      <button id="source-mode-filters" type="button" class="filter-chip" aria-pressed="false" hidden>Filters</button>
+    </div>
 
     <!-- Manga Details -->
     <section id="manga-details" class="manga-details" aria-labelledby="manga-title" hidden>
@@ -580,6 +589,25 @@
       </form>
       <ul id="categories-list" class="clean-list"></ul>
       <p id="categories-empty-note" class="sheet-hint" hidden>No custom categories yet. Add one above to organize your library.</p>
+    </div>
+  </aside>
+
+  <!-- Per-Source Dynamic Filter Bottom Sheet -->
+  <aside id="source-filter-sheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="source-filter-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <div class="sheet-title-stack">
+        <h2 id="source-filter-title">Source filters</h2>
+        <span id="source-filter-subtitle" class="sheet-subtitle"></span>
+      </div>
+      <button type="button" class="icon-btn small-icon-btn sheet-close" data-close-sheet aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body" id="source-filter-body"></div>
+    <div class="sheet-footer">
+      <button id="source-filter-reset" class="tonal-pill-btn" type="button">Reset</button>
+      <button id="source-filter-apply" class="primary-pill-btn" type="button">Filter</button>
     </div>
   </aside>
 </body>

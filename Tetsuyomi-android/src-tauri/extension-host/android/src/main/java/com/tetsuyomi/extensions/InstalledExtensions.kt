@@ -94,12 +94,21 @@ internal class InstalledExtensions(private val context: Context) {
             "signer" to apk.signer,
             "version" to apk.version,
             "name" to apk.label,
+            "nsfw" to apk.nsfw,
+            "contentWarning" to apk.contentWarning,
         )
         if (trusted) {
             state["sources"] = try {
                 sources(apk).map { source ->
                     val id = source.id.toString()
-                    mapOf("id" to id, "name" to source.name, "language" to source.lang, "enabled" to enabled(packageName, id))
+                    mapOf(
+                        "id" to id,
+                        "name" to source.name,
+                        "language" to source.lang,
+                        "supportsLatest" to source.supportsLatest,
+                        "nsfw" to apk.nsfw,
+                        "enabled" to enabled(packageName, id),
+                    )
                 }
             } catch (error: LinkageError) {
                 state["error"] = "This extension needs an unsupported host API: ${error.message.orEmpty()}"
@@ -225,7 +234,17 @@ internal class InstalledExtensions(private val context: Context) {
         val classes = meta.getString("tachiyomi.extension.class") ?: error("The extension has no source entry point.")
         val versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
         val label = meta.getString("tachiyomix.name") ?: info.packageName.substringAfterLast('.')
-        return InstalledApk(file, info.packageName, label, version, versionCode, signer, classes)
+        val rawWarning = meta.get("tachiyomix.contentWarning")?.toString().orEmpty()
+        val nsfwMeta = meta.getInt("tachiyomi.extension.nsfw", 0) == 1 ||
+            meta.getBoolean("tachiyomi.extension.nsfw", false)
+        val nsfw = nsfwMeta || rawWarning.equals("CONTENT_WARNING_NSFW", ignoreCase = true) ||
+            rawWarning.equals("nsfw", ignoreCase = true)
+        val contentWarning = when {
+            nsfw -> "nsfw"
+            rawWarning.contains("MIXED", ignoreCase = true) -> "mixed"
+            else -> "safe"
+        }
+        return InstalledApk(file, info.packageName, label, version, versionCode, signer, classes, nsfw, contentWarning)
     }
 }
 
@@ -260,6 +279,8 @@ private data class InstalledApk(
     val versionCode: Long,
     val signer: String,
     val classes: String,
+    val nsfw: Boolean,
+    val contentWarning: String,
 )
 
 internal fun java.io.InputStream.copyBounded(output: java.io.OutputStream, limit: Long) {

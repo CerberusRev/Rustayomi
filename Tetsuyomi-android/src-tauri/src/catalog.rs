@@ -28,8 +28,25 @@ pub struct CatalogExtension {
     package_name: String,
     version_name: String,
     extension_lib: String,
+    #[serde(default)]
+    content_warning: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_nsfw_flag")]
+    nsfw: bool,
     resources: Resources,
     sources: Vec<CatalogSource>,
+}
+
+fn deserialize_nsfw_flag<'de, D>(deserializer: D) -> std::result::Result<bool, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let val = serde_json::Value::deserialize(deserializer)?;
+    Ok(match val {
+        serde_json::Value::Bool(b) => b,
+        serde_json::Value::Number(n) => n.as_i64().unwrap_or(0) != 0,
+        serde_json::Value::String(s) => matches!(s.to_ascii_lowercase().as_str(), "1" | "true" | "nsfw"),
+        _ => false,
+    })
 }
 
 #[derive(Deserialize, Serialize)]
@@ -87,6 +104,14 @@ impl CatalogClient {
             signing_key: index.signing_key,
             extensions: index.extension_list.extensions.into_iter()
                 .filter(|extension| apk_url(&extension.resources.apk_url).is_ok())
+                .map(|mut extension| {
+                    if let Some(ref cw) = extension.content_warning {
+                        if cw.eq_ignore_ascii_case("CONTENT_WARNING_NSFW") {
+                            extension.nsfw = true;
+                        }
+                    }
+                    extension
+                })
                 .collect(),
         })
     }

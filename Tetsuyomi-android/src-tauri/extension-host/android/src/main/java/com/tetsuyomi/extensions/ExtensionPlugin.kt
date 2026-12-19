@@ -37,6 +37,7 @@ import app.tauri.plugin.Plugin
 import eu.kanade.tachiyomi.network.NetworkHelper
 import eu.kanade.tachiyomi.network.awaitSuccess
 import eu.kanade.tachiyomi.source.CatalogueSource
+import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.Page
 import eu.kanade.tachiyomi.source.model.SChapter
 import eu.kanade.tachiyomi.source.model.SManga
@@ -57,6 +58,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
 import okhttp3.Response
+import org.json.JSONArray
 import org.json.JSONObject
 import uy.kohesive.injekt.Injekt
 import uy.kohesive.injekt.api.InjektModule
@@ -308,13 +310,33 @@ class ExtensionPlugin(private val hostActivity: Activity) : Plugin(hostActivity)
                 require(valid.scheme == "http" || valid.scheme == "https") { "Unsupported website URL." }
                 openWebView(online.name, valid.toString(), online.headers.toMap())
             }
+            "filters" -> {
+                val filterList = source.getFilterList()
+                mapOf(
+                    "filters" to filterList.map(::serializeFilter),
+                    "supportsLatest" to source.supportsLatest,
+                )
+            }
             "browse" -> {
                 val page = args.getInt("page")
                 val query = args.getString("query")
-                val list = if (query.isBlank()) source.getPopularManga(page)
-                    else source.getSearchManga(page, query, source.getFilterList())
-                mapOf("entries" to list.mangas.map { manga(pkg, source, it) },
-                    "next" to if (list.hasNextPage) page + 1 else null)
+                val mode = args.optString("mode", "popular")
+                val filterArray = args.optJSONArray("filters")
+                val list = when {
+                    filterArray != null && filterArray.length() > 0 -> {
+                        val filterList = source.getFilterList()
+                        applyFilterStates(filterList, filterArray)
+                        source.getSearchManga(page, query, filterList)
+                    }
+                    query.isNotBlank() -> source.getSearchManga(page, query, source.getFilterList())
+                    mode == "latest" && source.supportsLatest -> source.getLatestUpdates(page)
+                    else -> source.getPopularManga(page)
+                }
+                mapOf(
+                    "entries" to list.mangas.map { manga(pkg, source, it) },
+                    "next" to if (list.hasNextPage) page + 1 else null,
+                    "supportsLatest" to source.supportsLatest,
+                )
             }
             "chapters" -> {
                 val entry = SManga.create().apply {
@@ -516,6 +538,79 @@ class ExtensionPlugin(private val hostActivity: Activity) : Plugin(hostActivity)
             runCatching {
                 if (!hostActivity.isFinishing && !hostActivity.isDestroyed) {
                     hostActivity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 4108)
+                }
+            }
+        }
+    }
+
+    private fun serializeFilter(filter: Filter<*>): Map<String, Any?> = when (filter) {
+        is Filter.Header -> mapOf("type" to "header", "name" to filter.name)
+        is Filter.Separator -> mapOf("type" to "separator", "name" to filter.name)
+        is Filter.Select<*> -> mapOf(
+            "type" to "select",
+            "name" to filter.name,
+            "values" to filter.values.map { it?.toString().orEmpty() },
+            "state" to filter.state,
+        )
+        is Filter.Text -> mapOf(
+            "type" to "text",
+            "name" to filter.name,
+            "state" to filter.state,
+        )
+        is Filter.CheckBox -> mapOf(
+            "type" to "checkbox",
+            "name" to filter.name,
+            "state" to filter.state,
+        )
+        is Filter.TriState -> mapOf(
+            "type" to "tristate",
+            "name" to filter.name,
+            "state" to filter.state,
+        )
+        is Filter.Sort -> mapOf(
+            "type" to "sort",
+            "name" to filter.name,
+            "values" to filter.values.toList(),
+            "state" to filter.state?.let { mapOf("index" to it.index, "ascending" to it.ascending) },
+        )
+        is Filter.Group<*> -> mapOf(
+            "type" to "group",
+            "name" to filter.name,
+            "children" to filter.state.mapNotNull { (it as? Filter<*>)?.let(::serializeFilter) },
+        )
+    }
+
+    private fun applyFilterStates(filters: List<*>, arr: JSONArray) {
+        val count = minOf(filters.size, arr.length())
+        for (i in 0 until count) {
+            val item = arr.optJSONObject(i) ?: continue
+            when (val f = filters[i]) {
+                is Filter.Select<*> -> {
+                    if (item.has("state") && f.values.isNotEmpty()) {
+                        f.state = item.optInt("state", f.state).coerceIn(0, f.values.size - 1)
+                    }
+                }
+                is Filter.Text -> {
+                    if (item.has("state")) f.state = item.optString("state", f.state)
+                }
+                is Filter.CheckBox -> {
+                    if (item.has("state")) f.state = item.optBoolean("state", f.state)
+                }
+                is Filter.TriState -> {
+                    if (item.has("state")) f.state = item.optInt("state", f.state).coerceIn(0, 2)
+                }
+                is Filter.Sort -> {
+                    val st = item.optJSONObject("state")
+                    if (st != null && f.values.isNotEmpty()) {
+                        f.state = Filter.Sort.Selection(
+                            st.optInt("index", 0).coerceIn(0, f.values.size - 1),
+                            st.optBoolean("ascending", false),
+                        )
+                    }
+                }
+                is Filter.Group<*> -> {
+                    val kids = item.optJSONArray("children")
+                    if (kids != null) applyFilterStates(f.state, kids)
                 }
             }
         }

@@ -96,6 +96,7 @@ export const DEFAULT_APP_SETTINGS = {
   showNewChapterTag: true,
   defaultBrowseTab: "sources",
   showNsfwSources: true,
+  hideNsfwContent: false,
 
   // Tracking
   autoMarkReadAtLastPage: true,
@@ -1115,10 +1116,19 @@ export function setupSettings(ctx) {
         category: "browse",
         group: "NSFW sources",
         type: "toggle",
-        title: "Show in sources and extensions",
-        subtitle: "Include 18+ extensions in repository catalogs and source lists",
+        title: "Show 18+ sources and extensions",
+        subtitle: "Show NSFW extensions in Browse Sources, Installed, and Catalog",
         value: s.showNsfwSources,
         onChange: v => updateSetting("showNsfwSources", v),
+      },
+      {
+        category: "browse",
+        group: "NSFW sources",
+        type: "toggle",
+        title: "Hide 18+ titles in Browse & Library",
+        subtitle: "Filter out titles tagged Hentai, Pornographic, Erotica, Adult, or Smut",
+        value: s.hideNsfwContent,
+        onChange: v => updateSetting("hideNsfwContent", v),
       },
 
       // ==================== TRACKING ====================

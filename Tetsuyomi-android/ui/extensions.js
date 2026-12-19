@@ -238,10 +238,31 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
     }
   }
 
+  function allowNsfw() {
+    return getAppSettings ? getAppSettings().showNsfwSources !== false : true;
+  }
+
+  function isNsfwExtension(ext) {
+    if (!ext) return false;
+    return ext.nsfw === true || ext.nsfw === 1
+      || String(ext.contentWarning || "").toUpperCase() === "CONTENT_WARNING_NSFW"
+      || String(ext.contentWarning || "").toLowerCase() === "nsfw";
+  }
+
+  function nsfwPill() {
+    const tag = document.createElement("span");
+    tag.className = "nsfw-pill";
+    tag.textContent = "18+";
+    return tag;
+  }
+
   function enabledSources() {
+    const showNsfw = allowNsfw();
     const items = [];
     for (const ext of installed) {
       if (!ext.trusted) continue;
+      const extNsfw = isNsfwExtension(ext);
+      if (!showNsfw && extNsfw) continue;
       for (const source of ext.sources || []) {
         if (source.enabled) {
           items.push({
@@ -250,6 +271,8 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
             sourceId: source.id,
             name: source.name,
             language: source.language,
+            supportsLatest: Boolean(source.supportsLatest),
+            nsfw: extNsfw || Boolean(source.nsfw),
           });
         }
       }
@@ -487,7 +510,9 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
         const subtitle = source.extensionName && source.extensionName !== source.name
           ? `${source.extensionName} · ${source.language}`
           : languageLabel(source.language);
-        rowBtn.append(avatar(source.name), copyBlock(source.name, subtitle));
+        const copy = copyBlock(source.name, subtitle);
+        if (source.nsfw) copy.querySelector("strong").append(" ", nsfwPill());
+        rowBtn.append(avatar(source.name), copy);
         const chevron = svgIcon('<path d="m9 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>');
         chevron.classList.add("row-chevron");
         rowBtn.append(chevron);
@@ -495,6 +520,8 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
           packageName: source.packageName,
           sourceId: source.sourceId,
           name: source.name,
+          supportsLatest: Boolean(source.supportsLatest),
+          nsfw: Boolean(source.nsfw),
         });
         li.append(rowBtn);
         list.append(li);
@@ -622,7 +649,11 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
       trustList.append(card);
     }
 
-    const visibleInstalled = trustedOrOther.filter(ext => matchesExtensionFilter(ext.name, ext.sources));
+    const showNsfw = allowNsfw();
+    const visibleInstalled = trustedOrOther.filter(ext => {
+      if (!showNsfw && isNsfwExtension(ext)) return false;
+      return matchesExtensionFilter(ext.name, ext.sources);
+    });
     byId("installed-extensions").hidden = !visibleInstalled.length;
     installedCount.textContent = `${visibleInstalled.length}`;
 
@@ -642,7 +673,9 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
       const main = document.createElement("button");
       main.type = "button";
       main.className = "list-row-main";
-      main.append(avatar(ext.name), copyBlock(ext.name, subtitle));
+      const copy = copyBlock(ext.name, subtitle);
+      if (isNsfwExtension(ext)) copy.querySelector("strong").append(" ", nsfwPill());
+      main.append(avatar(ext.name), copy);
       main.onclick = () => openExtensionDetail(ext.packageName);
 
       const configureBtn = pillButton(
@@ -766,9 +799,9 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
       return;
     }
     byId("catalog-heading").textContent = `${catalog.name} catalog`;
-    const showNsfw = getAppSettings ? getAppSettings().showNsfwSources !== false : true;
+    const showNsfw = allowNsfw();
     const matches = catalog.extensions.filter(ext => {
-      if (!showNsfw && (ext.nsfw === 1 || ext.nsfw === true)) return false;
+      if (!showNsfw && isNsfwExtension(ext)) return false;
       return matchesExtensionFilter(ext.name, ext.sources);
     });
     more.hidden = matches.length <= limit;
@@ -794,7 +827,9 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
 
     const main = document.createElement("div");
     main.className = "list-row-main";
-    main.append(avatar(extension.name), copyBlock(extension.name, detail));
+    const copy = copyBlock(extension.name, detail);
+    if (isNsfwExtension(extension)) copy.querySelector("strong").append(" ", nsfwPill());
+    main.append(avatar(extension.name), copy);
 
     const previous = installed.find(item => item.packageName === extension.packageName);
     const isUpToDate = previous?.version === extension.versionName;

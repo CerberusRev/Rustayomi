@@ -32,13 +32,31 @@ async fn open_source_webview(app: AppHandle, source: Source, url: Option<String>
 }
 
 #[tauri::command]
-async fn browse_source(app: AppHandle, source: Source, query: String, page: u32) -> Result<Value> {
+async fn source_filters(app: AppHandle, source: Source) -> Result<Value> {
+    host::execute(&app, "filters", host::source_args(&source)).await
+}
+
+#[tauri::command]
+async fn browse_source(
+    app: AppHandle,
+    source: Source,
+    query: String,
+    page: u32,
+    mode: Option<String>,
+    filters: Option<Value>,
+) -> Result<Value> {
     if page == 0 || query.chars().count() > 200 {
         return Err("Invalid source search.".into());
     }
     let mut args = host::source_args(&source);
     args["query"] = json!(query);
     args["page"] = json!(page);
+    if let Some(m) = mode {
+        args["mode"] = json!(m);
+    }
+    if let Some(f) = filters {
+        args["filters"] = f;
+    }
     host::execute(&app, "browse", args).await
 }
 
@@ -157,7 +175,7 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
-            fetch_extension_catalog, manage_extension, open_source_webview, browse_source, source_chapters,
+            fetch_extension_catalog, manage_extension, open_source_webview, source_filters, browse_source, source_chapters,
             source_cover, open_chapter, page_image, list_downloads, download_chapter, cancel_download, remove_download,
             host_utility, save_backup, load_backup,
         ])

@@ -1316,9 +1316,126 @@ body.light-mode .signer-details { background: rgba(0, 0, 0, 0.05); }
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  margin-bottom: 0.95rem;
+  margin-bottom: 0.55rem;
 }
 .source-search-form .pill-search { flex: 1; }
+.source-mode-bar { margin-bottom: 0.8rem; }
+
+/* 18+ NSFW Badge Pill */
+.nsfw-pill {
+  display: inline-block;
+  margin-left: 0.25rem;
+  padding: 0.04rem 0.36rem;
+  border-radius: 0.35rem;
+  background: var(--danger-bg);
+  color: var(--danger);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  vertical-align: middle;
+}
+
+/* Dynamic Per-Source Filter Sheet */
+.sheet-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.65rem 1.1rem 0.2rem;
+  border-top: 1px solid var(--outline-subtle);
+  flex: none;
+}
+.sheet-footer button { flex: 1; }
+.src-filter-stack { display: grid; gap: 0.65rem; }
+.src-filter-header {
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: var(--primary);
+  padding-top: 0.2rem;
+}
+.src-filter-sep {
+  border: 0;
+  border-top: 1px solid var(--outline-subtle);
+  margin: 0.15rem 0;
+}
+.src-filter-row {
+  display: grid;
+  gap: 0.32rem;
+}
+.src-filter-label {
+  font-size: 0.84rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+.src-filter-select {
+  width: 100%;
+  min-height: 2.65rem;
+  padding: 0.45rem 0.8rem;
+  border-radius: 0.75rem;
+  border: 1px solid var(--outline);
+  background: var(--surface-container);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+}
+.src-filter-group {
+  border: 1px solid var(--outline-subtle);
+  border-radius: 0.85rem;
+  background: var(--surface-container);
+  padding: 0.2rem 0.75rem;
+}
+.src-filter-group summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--text);
+}
+.src-filter-group summary::-webkit-details-marker { display: none; }
+.src-filter-group-meta {
+  font-size: 0.76rem;
+  color: var(--primary);
+  font-weight: 600;
+}
+.src-filter-group-body {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.42rem;
+  padding: 0.25rem 0 0.7rem;
+}
+.src-filter-group-body.stacked {
+  display: grid;
+  gap: 0.45rem;
+}
+.tristate-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2rem;
+  padding: 0.28rem 0.72rem;
+  border-radius: 999px;
+  border: 1px solid var(--outline);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+.tristate-chip[data-state="1"] {
+  border-color: transparent;
+  background: var(--primary-container);
+  color: var(--on-primary-container);
+}
+.tristate-chip[data-state="2"] {
+  border-color: rgba(242, 155, 155, 0.45);
+  background: var(--danger-bg);
+  color: var(--danger);
+  text-decoration: line-through;
+}
 
 /* Manga Details Screen */
 .manga-details {

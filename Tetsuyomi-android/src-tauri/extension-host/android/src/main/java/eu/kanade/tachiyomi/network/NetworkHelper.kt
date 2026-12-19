@@ -1,6 +1,7 @@
 package eu.kanade.tachiyomi.network
 
 import android.content.Context
+import android.util.Log
 import android.webkit.WebSettings
 import java.io.File
 import java.util.concurrent.TimeUnit
@@ -8,7 +9,6 @@ import okhttp3.Cache
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Response
-import okhttp3.brotli.BrotliInterceptor
 
 private const val FALLBACK_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
@@ -45,7 +45,6 @@ class NetworkHelper(val context: Context) {
         .cache(Cache(File(context.cacheDir, "network_cache"), 5L * 1024 * 1024))
         .addInterceptor(UncaughtExceptionInterceptor())
         .addInterceptor(UserAgentInterceptor { defaultUserAgent })
-        .addInterceptor(BrotliInterceptor)
         .addInterceptor(CloudflareInterceptor())
         .build()
 
@@ -56,7 +55,9 @@ private class UncaughtExceptionInterceptor : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response = try {
         chain.proceed(chain.request())
     } catch (error: RuntimeException) {
-        throw java.io.IOException("Source request failed.", error)
+        Log.e("NetworkHelper", "Uncaught interceptor exception", error)
+        val detail = error.message?.takeIf { it.isNotBlank() } ?: error.javaClass.simpleName
+        throw java.io.IOException("Source request failed: $detail", error)
     }
 }
 

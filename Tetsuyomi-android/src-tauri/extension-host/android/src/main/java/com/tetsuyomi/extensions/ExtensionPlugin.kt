@@ -363,7 +363,11 @@ class ExtensionPlugin(private val hostActivity: Activity) : Plugin(hostActivity)
                 val resolved = if (rawUrl.startsWith("http://") || rawUrl.startsWith("https://")) rawUrl
                     else online.baseUrl.trimEnd('/') + "/" + rawUrl.trimStart('/')
                 val address = resolved.toHttpUrlOrNull() ?: error("Invalid cover URL.")
-                val request = Request.Builder().url(address).headers(online.headers).build()
+                val request = Request.Builder()
+                    .url(address)
+                    .headers(online.headers)
+                    .header("Cache-Control", "no-store")
+                    .build()
                 imageFile(online.client.newCall(request).awaitSuccess(), 15L * 1024 * 1024)
             }
             else -> error("Unknown extension operation.")

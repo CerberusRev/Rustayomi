@@ -16,6 +16,7 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.text.TextUtils
+import android.util.Log
 import android.util.LruCache
 import android.util.TypedValue
 import android.view.Gravity
@@ -46,6 +47,7 @@ import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -67,7 +69,11 @@ class ExtensionPlugin(private val hostActivity: Activity) : Plugin(hostActivity)
     private val app: Application = hostActivity.application
     private val network = NetworkHelper(app)
     private val extensions = InstalledExtensions(app)
-    private val worker = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val worker = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, error ->
+            Log.e("ExtensionPlugin", "Uncaught extension coroutine error", error)
+        },
+    )
     private val pageCache = LruCache<String, List<Page>>(24)
     private val imageCounter = AtomicLong(System.currentTimeMillis())
     @Volatile
@@ -103,9 +109,11 @@ class ExtensionPlugin(private val hostActivity: Activity) : Plugin(hostActivity)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: LinkageError) {
+                Log.e("ExtensionPlugin", "Extension linkage error", error)
                 invoke.reject("This extension needs an unsupported host API: ${error.message.orEmpty()}")
-            } catch (error: Exception) {
-                invoke.reject(error.cause?.message ?: error.message ?: "Extension command failed.")
+            } catch (error: Throwable) {
+                Log.e("ExtensionPlugin", "Extension command failed", error)
+                invoke.reject(error.cause?.message ?: error.message ?: "${error.javaClass.simpleName}: Extension command failed.")
             }
         }
     }

@@ -186,7 +186,7 @@ internal class InstalledExtensions(private val context: Context) {
     private fun sources(apk: InstalledApk): List<CatalogueSource> {
         val existing = loaded.get(apk.name)
         if (existing != null) return existing
-        val loader = PathClassLoader(apk.file.absolutePath, context.classLoader)
+        val loader = ExtensionClassLoader(apk.file.absolutePath, context.classLoader)
         val entries = apk.classes.split(';').filter { it.isNotBlank() }
         val result = entries.flatMap { entry ->
             val className = if (entry.startsWith('.')) apk.name + entry else entry
@@ -226,6 +226,29 @@ internal class InstalledExtensions(private val context: Context) {
         val versionCode = if (android.os.Build.VERSION.SDK_INT >= 28) info.longVersionCode else info.versionCode.toLong()
         val label = meta.getString("tachiyomix.name") ?: info.packageName.substringAfterLast('.')
         return InstalledApk(file, info.packageName, label, version, versionCode, signer, classes)
+    }
+}
+
+/**
+ * Extension class loader that loads `org.chromium.support_lib_boundary.*` child-first so
+ * extensions bundling newer WebView support-library boundary interfaces (e.g. Keiyoushi's
+ * `WebViewGlueBridge` using `getJavaScriptWorld` / `addJavaScriptOnEvent`) are not shadowed
+ * by Tauri's older `androidx.webkit` dependency in the host class loader.
+ */
+private class ExtensionClassLoader(
+    dexPath: String,
+    parent: ClassLoader?,
+) : PathClassLoader(dexPath, parent) {
+    override fun loadClass(name: String, resolve: Boolean): Class<*> {
+        if (name.startsWith("org.chromium.support_lib_boundary.")) {
+            findLoadedClass(name)?.let { return it }
+            try {
+                return findClass(name)
+            } catch (_: ClassNotFoundException) {
+                // Fall back to host class loader if the extension doesn't bundle it.
+            }
+        }
+        return super.loadClass(name, resolve)
     }
 }
 

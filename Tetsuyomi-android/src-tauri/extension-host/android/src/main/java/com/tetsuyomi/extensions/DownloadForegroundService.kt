@@ -118,11 +118,20 @@ class DownloadForegroundService : Service() {
             Notification.Builder(this)
         }
 
+        val hideContent = getSharedPreferences("tetsuyomi_prefs", Context.MODE_PRIVATE)
+            .getBoolean("hide_notification_content", false)
+        val displayTitle = if (hideContent) "Tetsuyomi" else title
+        val displayDetail = if (hideContent) {
+            if (max > 0) "Downloading ($progress/$max)" else "Downloading chapters…"
+        } else {
+            detail.ifBlank { "Preparing download…" }
+        }
+
         val smallIcon = applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.stat_sys_download
         builder
             .setSmallIcon(smallIcon)
-            .setContentTitle(title)
-            .setContentText(detail.ifBlank { "Preparing download…" })
+            .setContentTitle(displayTitle)
+            .setContentText(displayDetail)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setProgress(max.coerceAtLeast(0), progress.coerceAtLeast(0), max <= 0)

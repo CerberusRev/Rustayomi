@@ -67,6 +67,8 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         </button>
       </div>
+      <button id="library-search-tip" class="search-tip-banner" type="button" hidden></button>
+      <div id="library-categories" class="chip-row scroll-chips library-cat-bar" hidden></div>
       <div class="library-toolbar">
         <div id="active-filters" class="active-filters" hidden></div>
         <button id="sort-trigger" class="sort-trigger" type="button" aria-label="Change library sort">
@@ -165,6 +167,7 @@
 
     <!-- Settings Screen (Yokai-style) -->
     <section id="settings-view" class="settings-view" hidden>
+      <h1 id="settings-hero-title" class="settings-hero-title" hidden></h1>
       <div id="settings-search-wrap" class="pill-search settings-search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.8-3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
         <input id="settings-query" type="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off">
@@ -198,6 +201,9 @@
       <div class="manga-actions-row">
         <button id="save-manga" class="manga-action-btn" type="button"></button>
         <button id="start-reading" class="primary-pill-btn manga-read-btn" type="button" hidden></button>
+      </div>
+      <div id="manga-categories-row" class="manga-categories-row" hidden>
+        <button id="manga-category-btn" class="tonal-pill-btn manga-cat-btn" type="button">Categories</button>
       </div>
       <div id="synopsis-wrap" class="synopsis-wrap" hidden>
         <p id="manga-description" class="synopsis-text collapsed"></p>
@@ -259,6 +265,7 @@
           <button id="strip-next-chapter" class="primary-pill-btn" type="button" hidden>Next chapter</button>
         </div>
       </div>
+      <div id="reader-page-pill" class="reader-page-pill" aria-hidden="true" hidden></div>
       <nav class="reader-controls" id="reader-controls" aria-label="Reader controls">
         <div class="reader-scrubber-row">
           <output id="page-number" aria-live="polite"></output>
@@ -524,6 +531,45 @@
         <input id="extension-sheet-query" type="search" placeholder="Filter languages or sources" aria-label="Filter extension sources" autocomplete="off">
       </div>
       <ul id="extension-sheet-sources" class="clean-list"></ul>
+    </div>
+  </aside>
+
+  <!-- Settings Picker & Input Bottom Sheet -->
+  <aside id="pref-picker-sheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="pref-picker-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <div class="sheet-title-stack">
+        <h2 id="pref-picker-title">Select option</h2>
+        <span id="pref-picker-subtitle" class="sheet-subtitle" hidden></span>
+      </div>
+      <button type="button" class="icon-btn small-icon-btn sheet-close" data-close-sheet aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body" id="pref-picker-body"></div>
+  </aside>
+
+  <!-- Library Categories Manager Bottom Sheet -->
+  <aside id="categories-sheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="categories-sheet-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <div class="sheet-title-stack">
+        <h2 id="categories-sheet-title">Categories</h2>
+        <span id="categories-sheet-subtitle" class="sheet-subtitle">Organize your library into custom groups</span>
+      </div>
+      <button type="button" class="icon-btn small-icon-btn sheet-close" data-close-sheet aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <form id="category-add-form" class="repo-form">
+        <div class="pill-search">
+          <input id="category-name-input" type="text" placeholder="New category name" aria-label="New category name" maxlength="40" autocomplete="off">
+        </div>
+        <button class="primary-pill-btn" type="submit">Add</button>
+      </form>
+      <ul id="categories-list" class="clean-list"></ul>
+      <p id="categories-empty-note" class="sheet-hint" hidden>No custom categories yet. Add one above to organize your library.</p>
     </div>
   </aside>
 </body>

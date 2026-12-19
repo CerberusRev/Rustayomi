@@ -6,17 +6,25 @@ import android.app.Activity
 import android.app.Application
 import android.app.Dialog
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
 import android.graphics.Color
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.net.Uri
 import android.os.Build
+import android.provider.Settings
 import android.text.TextUtils
 import android.util.LruCache
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.WebResourceRequest
+import android.webkit.WebStorage
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.LinearLayout
@@ -126,6 +134,22 @@ class ExtensionPlugin(private val hostActivity: Activity) : Plugin(hostActivity)
             CookieManager.getInstance().flush()
             return mapOf("ok" to true)
         }
+        if (command == "clear_webview_data") {
+            network.cookieJar.removeAll()
+            CookieManager.getInstance().flush()
+            hostActivity.runOnUiThread {
+                runCatching {
+                    WebStorage.getInstance().deleteAllData()
+                    WebView(hostActivity).apply {
+                        clearCache(true)
+                        clearFormData()
+                        clearHistory()
+                        destroy()
+                    }
+                }
+            }
+            return mapOf("ok" to true)
+        }
         if (command == "clear_cache") {
             val httpCache = File(app.cacheDir, "network_cache")
             val freed = dirSize(httpCache) + dirSize(images)
@@ -136,12 +160,111 @@ class ExtensionPlugin(private val hostActivity: Activity) : Plugin(hostActivity)
             pageCache.evictAll()
             return mapOf("freedBytes" to freed)
         }
+        if (command == "set_window_flags") {
+            val keepScreenOn = if (args.has("keepScreenOn")) args.optBoolean("keepScreenOn", false) else null
+            val secureScreen = if (args.has("secureScreen")) args.optBoolean("secureScreen", false) else null
+            hostActivity.runOnUiThread {
+                runCatching {
+                    if (keepScreenOn != null) {
+                        if (keepScreenOn) hostActivity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                        else hostActivity.window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                    }
+                    if (secureScreen != null) {
+                        if (secureScreen) hostActivity.window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                        else hostActivity.window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                    }
+                }
+            }
+            return mapOf("ok" to true)
+        }
+        if (command == "set_orientation") {
+            val mode = args.optString("mode", "free")
+            val orientation = when (mode) {
+                "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+                "landscape" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                else -> ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+            hostActivity.runOnUiThread {
+                runCatching { hostActivity.requestedOrientation = orientation }
+            }
+            return mapOf("ok" to true)
+        }
+        if (command == "set_user_agent") {
+            val ua = args.optString("userAgent", "").trim()
+            network.setCustomUserAgent(ua.ifBlank { null })
+            return mapOf("userAgent" to network.defaultUserAgent)
+        }
+        if (command == "set_notification_privacy") {
+            val hide = args.optBoolean("hideContent", false)
+            app.getSharedPreferences("tetsuyomi_prefs", Context.MODE_PRIVATE)
+                .edit()
+                .putBoolean("hide_notification_content", hide)
+                .apply()
+            return mapOf("ok" to true)
+        }
+        if (command == "open_notification_settings") {
+            hostActivity.runOnUiThread {
+                runCatching {
+                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                            putExtra(Settings.EXTRA_APP_PACKAGE, app.packageName)
+                        }
+                    } else {
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", app.packageName, null)
+                        }
+                    }
+                    hostActivity.startActivity(intent)
+                }
+            }
+            return mapOf("ok" to true)
+        }
+        if (command == "open_battery_settings") {
+            hostActivity.runOnUiThread {
+                runCatching {
+                    val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                        Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    } else {
+                        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", app.packageName, null)
+                        }
+                    }
+                    hostActivity.startActivity(intent)
+                }.onFailure {
+                    runCatching {
+                        hostActivity.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                                data = Uri.fromParts("package", app.packageName, null)
+                            },
+                        )
+                    }
+                }
+            }
+            return mapOf("ok" to true)
+        }
+        if (command == "check_network") {
+            val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            val active = cm?.activeNetwork
+            val caps = active?.let { cm.getNetworkCapabilities(it) }
+            val wifi = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true ||
+                caps?.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) == true
+            val metered = cm?.isActiveNetworkMetered ?: false
+            return mapOf("wifi" to wifi, "metered" to metered)
+        }
         if (command == "device_info") {
             val cacheBytes = dirSize(File(app.cacheDir, "network_cache")) + dirSize(images)
+            val downloadBytes = dirSize(File(app.filesDir, "downloads"))
+            val backupFile = File(File(app.filesDir, "backups"), "tetsuyomi-backup-latest.json")
             return mapOf(
                 "userAgent" to network.defaultUserAgent,
+                "defaultUserAgent" to network.systemDefaultUserAgent,
                 "cacheBytes" to cacheBytes,
+                "downloadBytes" to downloadBytes,
+                "backupExists" to backupFile.exists(),
+                "backupUpdatedAt" to if (backupFile.exists()) backupFile.lastModified() else 0L,
                 "androidSdk" to Build.VERSION.SDK_INT,
+                "androidRelease" to Build.VERSION.RELEASE,
+                "deviceModel" to "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
             )
         }
         val pkg = args.getString("packageName")

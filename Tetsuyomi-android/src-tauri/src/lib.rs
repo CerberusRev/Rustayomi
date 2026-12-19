@@ -98,9 +98,25 @@ async fn cancel_download(downloads: State<'_, Downloads>, chapter_id: String) ->
 }
 
 #[tauri::command]
-async fn host_utility(app: AppHandle, action: String) -> Result<Value> {
+async fn host_utility(app: AppHandle, action: String, payload: Option<Value>) -> Result<Value> {
     match action.as_str() {
-        "clear_cookies" | "clear_cache" | "device_info" => host::execute(&app, &action, json!({})).await,
+        "clear_cookies"
+        | "clear_webview_data"
+        | "clear_cache"
+        | "device_info"
+        | "set_window_flags"
+        | "set_orientation"
+        | "set_user_agent"
+        | "set_notification_privacy"
+        | "open_notification_settings"
+        | "open_battery_settings"
+        | "check_network" => {
+            let args = match payload {
+                Some(Value::Object(map)) => Value::Object(map),
+                _ => json!({}),
+            };
+            host::execute(&app, &action, args).await
+        }
         _ => Err("Invalid utility action.".into()),
     }
 }

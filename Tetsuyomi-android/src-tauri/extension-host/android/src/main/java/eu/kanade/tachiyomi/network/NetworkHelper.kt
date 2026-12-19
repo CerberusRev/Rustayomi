@@ -14,9 +14,25 @@ private const val FALLBACK_USER_AGENT =
     "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
 
 class NetworkHelper(val context: Context) {
-    val defaultUserAgent: String = runCatching {
+    private val prefs = context.getSharedPreferences("tetsuyomi_prefs", Context.MODE_PRIVATE)
+
+    val systemDefaultUserAgent: String = runCatching {
         WebSettings.getDefaultUserAgent(context)
     }.getOrNull()?.takeIf { it.isNotBlank() } ?: FALLBACK_USER_AGENT
+
+    @Volatile
+    private var customUserAgent: String? = prefs.getString("custom_user_agent", null)?.takeIf { it.isNotBlank() }
+
+    val defaultUserAgent: String
+        get() = customUserAgent?.takeIf { it.isNotBlank() } ?: systemDefaultUserAgent
+
+    fun setCustomUserAgent(ua: String?) {
+        val cleaned = ua?.trim()?.takeIf { it.isNotBlank() }
+        customUserAgent = cleaned
+        prefs.edit().apply {
+            if (cleaned == null) remove("custom_user_agent") else putString("custom_user_agent", cleaned)
+        }.apply()
+    }
 
     val cookieJar = AndroidCookieJar()
 
@@ -28,7 +44,7 @@ class NetworkHelper(val context: Context) {
         .callTimeout(2, TimeUnit.MINUTES)
         .cache(Cache(File(context.cacheDir, "network_cache"), 5L * 1024 * 1024))
         .addInterceptor(UncaughtExceptionInterceptor())
-        .addInterceptor(UserAgentInterceptor(defaultUserAgent))
+        .addInterceptor(UserAgentInterceptor { defaultUserAgent })
         .addInterceptor(BrotliInterceptor)
         .addInterceptor(CloudflareInterceptor())
         .build()
@@ -44,11 +60,11 @@ private class UncaughtExceptionInterceptor : Interceptor {
     }
 }
 
-private class UserAgentInterceptor(private val userAgent: String) : Interceptor {
+private class UserAgentInterceptor(private val userAgentProvider: () -> String) : Interceptor {
     override fun intercept(chain: Interceptor.Chain): Response {
         val request = chain.request()
         return chain.proceed(if (request.header("User-Agent") == null) {
-            request.newBuilder().header("User-Agent", userAgent).build()
+            request.newBuilder().header("User-Agent", userAgentProvider()).build()
         } else request)
     }
 }

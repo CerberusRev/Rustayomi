@@ -1,30 +1,136 @@
 export const appSettingsKey = "tetsuyomi.appSettings";
 
+export const DARK_THEMES = [
+  { id: "midnight", name: "Violet", bg: "#141122" },
+  { id: "sapphire", name: "Sapphire Dusk", bg: "#12171d" },
+  { id: "tako", name: "Tako", bg: "#1e1d26" },
+  { id: "yin", name: "Yin & Yang", bg: "#161616" },
+  { id: "teal", name: "Teal & Mint", bg: "#0f171c" },
+  { id: "strawberry", name: "Strawberry Dusk", bg: "#1c1118" },
+];
+
+export const LIGHT_THEMES = [
+  { id: "pure-white", name: "Pure White", bg: "#ffffff" },
+  { id: "spring-blossom", name: "Spring Blossom", bg: "#fdf7fb" },
+  { id: "strawberry-light", name: "Strawberry Daiquiri", bg: "#fff8f7" },
+  { id: "green-apple", name: "Green Apple", bg: "#f6fbf7" },
+];
+
+const LIGHT_THEME_IDS = new Set(LIGHT_THEMES.map(t => t.id));
+const ALL_THEME_CLASSES = [
+  ...DARK_THEMES.map(t => `theme-${t.id}`),
+  ...LIGHT_THEMES.map(t => `theme-${t.id}`),
+  "theme-blue",
+];
+const THEME_BG_MAP = Object.fromEntries([
+  ...DARK_THEMES.map(t => [t.id, t.bg]),
+  ...LIGHT_THEMES.map(t => [t.id, t.bg]),
+  ["blue", "#101624"],
+]);
+
 export const DEFAULT_APP_SETTINGS = {
+  // General
   startTab: "library",
+  lastMainTab: "library",
+  backToStart: true,
   dateStyle: "relative",
+  recentsLongTap: "resume",
+  browseLongTap: "extensions",
   confirmDeleteDownload: false,
+  confirmRemoveLibrary: false,
+
+  // Appearance
+  themeMode: "dark",
+  darkTheme: "midnight",
+  lightTheme: "pure-white",
   theme: "midnight",
+  followSystemTheme: false,
   amoledBlack: false,
+  expandedToolbar: false,
+  compactDensity: false,
+  hideBottomNavOnScroll: false,
   navLabels: true,
+
+  // Library
+  sortIgnoreArticles: false,
+  searchSuggestions: true,
+  defaultCategory: "default",
   libraryColumns: "auto",
   showUnreadBadge: true,
   showDownloadedBadge: true,
   showCoverResume: true,
-  doubleTapZoom: true,
-  tapEdgeTurn: true,
+  defaultChapterSort: "newest",
+  skipReadOnResume: true,
+
+  // Reader
+  pagePreload: 4,
+  animatePageTurn: true,
+  readerOrientation: "free",
+  readerBg: "black",
+  keepScreenOn: true,
+  showPageNumber: true,
   hideReaderControlsOnOpen: false,
-  autoDeleteAfterRead: false,
+  skipReadChapters: false,
+  alwaysShowChapterTransition: true,
+  tapZones: "default",
+  tapEdgeTurn: true,
+  invertTapping: "none",
+  stripSidePadding: 0,
+  doubleTapZoom: true,
+  hideControlsOnScroll: true,
+  volumeKeys: false,
+  invertVolumeKeys: false,
+
+  // Downloads
+  wifiOnlyDownload: false,
   downloadToasts: true,
+  hideNotificationContent: false,
+  removeAfterReadMode: "disabled",
+  autoDeleteAfterRead: false,
+  removeWhenMarkedRead: false,
+  downloadAhead: 0,
+
+  // Browse
   showInLibraryBadge: true,
+  hideInLibraryBrowse: false,
   showNewChapterTag: true,
+  defaultBrowseTab: "sources",
+  showNsfwSources: true,
+
+  // Tracking
+  autoMarkReadAtLastPage: true,
+  saveReadingHistory: true,
+
+  // Data and storage
+  autoClearCacheOnStartup: false,
+
+  // Security
   incognitoMode: false,
+  secureScreen: "never",
+
+  // Advanced
+  verboseErrors: false,
 };
 
 export function loadAppSettings() {
   try {
     const raw = localStorage.getItem(appSettingsKey);
-    return { ...DEFAULT_APP_SETTINGS, ...(raw ? JSON.parse(raw) : {}) };
+    const parsed = raw ? JSON.parse(raw) : {};
+    const merged = { ...DEFAULT_APP_SETTINGS, ...parsed };
+    // Migrate legacy theme / autoDeleteAfterRead / tapEdgeTurn fields cleanly.
+    if (parsed.theme && !parsed.darkTheme && !LIGHT_THEME_IDS.has(parsed.theme)) {
+      merged.darkTheme = parsed.theme === "blue" ? "sapphire" : parsed.theme;
+    }
+    if (parsed.autoDeleteAfterRead === true && !parsed.removeAfterReadMode) {
+      merged.removeAfterReadMode = "last";
+    }
+    if (parsed.tapEdgeTurn === false && !parsed.tapZones) {
+      merged.tapZones = "disabled";
+    }
+    if (parsed.dateStyle === "short") {
+      merged.dateStyle = "system";
+    }
+    return merged;
   } catch {
     return { ...DEFAULT_APP_SETTINGS };
   }
@@ -39,27 +145,50 @@ export function saveAppSettings(next) {
   }
 }
 
-const THEME_META = {
-  midnight: "#141122",
-  blue: "#101624",
-  teal: "#0f171c",
-  strawberry: "#1c1118",
-};
+export function resolveActiveTheme(settings) {
+  const prefersLight = typeof window !== "undefined" &&
+    window.matchMedia &&
+    window.matchMedia("(prefers-color-scheme: light)").matches;
+  const useLight = settings.followSystemTheme ? prefersLight : settings.themeMode === "light";
+  const themeId = useLight
+    ? (LIGHT_THEME_IDS.has(settings.lightTheme) ? settings.lightTheme : "pure-white")
+    : (DARK_THEMES.some(t => t.id === settings.darkTheme) ? settings.darkTheme : "midnight");
+  return { themeId, isLight: useLight };
+}
 
 export function applyAppSettings(settings) {
   const body = document.body;
-  for (const cls of ["theme-midnight", "theme-blue", "theme-teal", "theme-strawberry", "amoled-black", "nav-compact", "grid-cols-2", "grid-cols-3", "grid-cols-4"]) {
+  for (const cls of [
+    ...ALL_THEME_CLASSES,
+    "light-mode",
+    "amoled-black",
+    "expanded-toolbar",
+    "compact-density",
+    "nav-compact",
+    "grid-cols-2",
+    "grid-cols-3",
+    "grid-cols-4",
+    "grid-cols-5",
+  ]) {
     body.classList.remove(cls);
   }
-  body.classList.add(`theme-${settings.theme || "midnight"}`);
-  if (settings.amoledBlack) body.classList.add("amoled-black");
+  const { themeId, isLight } = resolveActiveTheme(settings);
+  if (isLight) body.classList.add("light-mode");
+  body.classList.add(`theme-${themeId}`);
+  if (!isLight && settings.amoledBlack) body.classList.add("amoled-black");
+  if (settings.expandedToolbar) body.classList.add("expanded-toolbar");
+  if (settings.compactDensity) body.classList.add("compact-density");
   if (!settings.navLabels) body.classList.add("nav-compact");
+  if (!settings.hideBottomNavOnScroll) body.classList.remove("nav-scroll-hidden");
   if (settings.libraryColumns && settings.libraryColumns !== "auto") {
     body.classList.add(`grid-cols-${settings.libraryColumns}`);
   }
   const metaTheme = document.querySelector('meta[name="theme-color"]');
   if (metaTheme) {
-    metaTheme.setAttribute("content", settings.amoledBlack ? "#000000" : (THEME_META[settings.theme] || "#141122"));
+    metaTheme.setAttribute(
+      "content",
+      !isLight && settings.amoledBlack ? "#000000" : (THEME_BG_MAP[themeId] || "#141122")
+    );
   }
 }
 
@@ -114,26 +243,172 @@ function formatBytes(bytes) {
 
 export function setupSettings(ctx) {
   const byId = id => document.getElementById(id);
+  const heroTitleEl = byId("settings-hero-title");
   const searchWrap = byId("settings-search-wrap");
   const searchInput = byId("settings-query");
   const searchClear = byId("settings-query-clear");
   const listEl = byId("settings-list");
   const backupFileInput = byId("backup-file-input");
 
-  let deviceInfo = { userAgent: "", cacheBytes: 0, androidSdk: null };
+  const pickerTitle = byId("pref-picker-title");
+  const pickerSubtitle = byId("pref-picker-subtitle");
+  const pickerBody = byId("pref-picker-body");
+
+  let deviceInfo = {
+    userAgent: "",
+    defaultUserAgent: "",
+    cacheBytes: 0,
+    downloadBytes: 0,
+    backupExists: false,
+    backupUpdatedAt: 0,
+    androidSdk: null,
+    androidRelease: "",
+    deviceModel: "",
+  };
 
   async function refreshDeviceInfo() {
     try {
       const info = await ctx.invoke("host_utility", { action: "device_info" });
-      if (info && typeof info === "object") deviceInfo = info;
+      if (info && typeof info === "object") deviceInfo = { ...deviceInfo, ...info };
     } catch {
-      // Ignore if running in browser preview without native host.
+      // Ignore outside native host.
     }
   }
 
-  function updateSetting(key, value) {
-    const next = { ...ctx.getAppSettings(), [key]: value };
+  function updateSetting(key, value, extras = null) {
+    const next = { ...ctx.getAppSettings(), [key]: value, ...(extras || {}) };
     ctx.setAppSettings(next);
+  }
+
+  function openChoicePicker(item) {
+    pickerTitle.textContent = item.title;
+    if (item.description || item.subtitle) {
+      pickerSubtitle.textContent = item.description || item.subtitle;
+      pickerSubtitle.hidden = false;
+    } else {
+      pickerSubtitle.hidden = true;
+    }
+    pickerBody.replaceChildren();
+    const list = document.createElement("div");
+    list.className = "sheet-radio-list";
+    for (const opt of item.options) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "sheet-option";
+      btn.setAttribute("aria-checked", String(String(opt.value) === String(item.value)));
+      const label = document.createElement("span");
+      label.textContent = opt.label;
+      btn.append(label);
+      if (String(opt.value) === String(item.value)) {
+        const check = document.createElement("span");
+        check.className = "sort-dir-indicator";
+        check.textContent = "✓";
+        btn.append(check);
+      }
+      btn.onclick = () => {
+        item.onChange(opt.value);
+        ctx.closeSheets();
+        render();
+      };
+      list.append(btn);
+    }
+    pickerBody.append(list);
+    ctx.openSheet("pref-picker-sheet");
+  }
+
+  function openUserAgentEditor() {
+    pickerTitle.textContent = "Default User-Agent string";
+    pickerSubtitle.textContent = "Leave blank or tap Reset to use the Android WebView default";
+    pickerSubtitle.hidden = false;
+    pickerBody.replaceChildren();
+
+    const wrap = document.createElement("div");
+    wrap.className = "pref-input-wrap";
+    const ta = document.createElement("textarea");
+    ta.className = "pref-textarea";
+    ta.value = deviceInfo.userAgent || navigator.userAgent;
+    ta.placeholder = deviceInfo.defaultUserAgent || navigator.userAgent;
+
+    const actions = document.createElement("div");
+    actions.className = "pref-input-actions";
+    const resetBtn = document.createElement("button");
+    resetBtn.type = "button";
+    resetBtn.className = "tonal-pill-btn";
+    resetBtn.textContent = "Reset to default";
+    resetBtn.onclick = async () => {
+      try {
+        const res = await ctx.invoke("host_utility", { action: "set_user_agent", payload: { userAgent: "" } });
+        if (res?.userAgent) deviceInfo.userAgent = res.userAgent;
+        ctx.showToast("Reset User-Agent to system default");
+        ctx.closeSheets();
+        render();
+      } catch (err) {
+        ctx.showToast(String(err), true);
+      }
+    };
+
+    const saveBtn = document.createElement("button");
+    saveBtn.type = "button";
+    saveBtn.className = "primary-pill-btn";
+    saveBtn.textContent = "Save";
+    saveBtn.onclick = async () => {
+      try {
+        const res = await ctx.invoke("host_utility", {
+          action: "set_user_agent",
+          payload: { userAgent: ta.value.trim() },
+        });
+        if (res?.userAgent) deviceInfo.userAgent = res.userAgent;
+        ctx.showToast("Updated User-Agent string");
+        ctx.closeSheets();
+        render();
+      } catch (err) {
+        ctx.showToast(String(err), true);
+      }
+    };
+
+    actions.append(resetBtn, saveBtn);
+    wrap.append(ta, actions);
+    pickerBody.append(wrap);
+    ctx.openSheet("pref-picker-sheet");
+  }
+
+  async function copyText(text, label) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        ctx.showToast(`Copied ${label}`);
+        return;
+      }
+    } catch {
+      // Fallback below.
+    }
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    document.body.append(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      ctx.showToast(`Copied ${label}`);
+    } catch {
+      ctx.showToast("Could not copy to clipboard", true);
+    }
+    ta.remove();
+  }
+
+  function buildDebugSummary() {
+    const stats = ctx.getAppStats();
+    const s = ctx.getAppSettings();
+    return [
+      "Tetsuyomi 0.1.0 (UI/Core)",
+      `Device: ${deviceInfo.deviceModel || "Unknown"}`,
+      `Android: ${deviceInfo.androidRelease || "?"} (API ${deviceInfo.androidSdk || "?"})`,
+      `Library: ${stats.libraryCount} series · ${stats.categoriesCount} categories`,
+      `Downloads: ${stats.downloadedChapters} chapters (${formatBytes(deviceInfo.downloadBytes)})`,
+      `Cache: ${formatBytes(deviceInfo.cacheBytes)}`,
+      `Repositories: ${stats.repositories}`,
+      `Theme: ${s.followSystemTheme ? "System" : s.themeMode} (${s.themeMode === "light" ? s.lightTheme : s.darkTheme}${s.amoledBlack ? " + AMOLED" : ""})`,
+      `User-Agent: ${deviceInfo.userAgent || navigator.userAgent}`,
+    ].join("\n");
   }
 
   function buildAllItems() {
@@ -141,68 +416,190 @@ export function setupSettings(ctx) {
     const libPrefs = ctx.getLibraryPrefs();
     const rPrefs = ctx.getReaderPrefs();
     const stats = ctx.getAppStats();
+    const categories = ctx.getCategories();
+
+    const defaultCategoryOptions = [
+      { value: "default", label: "Default" },
+      { value: "ask", label: "Always ask" },
+      ...categories.map(c => ({ value: c.id, label: c.name })),
+    ];
+
+    const backupSubtitle = deviceInfo.backupExists && deviceInfo.backupUpdatedAt
+      ? `Last saved ${ctx.formatDate(deviceInfo.backupUpdatedAt)}`
+      : "Restore from tetsuyomi-backup-latest.json on device";
 
     return [
-      // General
+      // ==================== GENERAL ====================
       {
         category: "general",
+        group: "General",
         type: "choice",
-        title: "Default start screen",
-        subtitle: "Tab shown when Tetsuyomi opens",
+        title: "Starting screen",
+        description: "Tab shown when Tetsuyomi launches",
         value: s.startTab,
         options: [
           { value: "library", label: "Library" },
           { value: "recents", label: "Recents" },
           { value: "browse-hub", label: "Browse" },
+          { value: "last", label: "Last used (Library or Recents)" },
         ],
         onChange: v => updateSetting("startTab", v),
       },
       {
         category: "general",
+        group: "General",
+        type: "toggle",
+        title: "Back to start",
+        subtitle: "Pressing back returns to your starting screen first",
+        value: s.backToStart,
+        onChange: v => updateSetting("backToStart", v),
+      },
+      {
+        category: "general",
+        group: "General",
+        type: "action",
+        title: "Manage notifications",
+        subtitle: "Open Android notification settings for Tetsuyomi",
+        onClick: async () => {
+          try {
+            await ctx.invoke("host_utility", { action: "open_notification_settings" });
+          } catch {
+            ctx.showToast("Notification settings are available on Android");
+          }
+        },
+      },
+      {
+        category: "general",
+        group: "Locale",
         type: "choice",
         title: "Date format",
-        subtitle: "How timestamps appear in Recents",
+        description: "How chapter dates and reading timestamps appear",
         value: s.dateStyle,
         options: [
           { value: "relative", label: "Relative (e.g. 2h ago)" },
-          { value: "short", label: "Short date" },
+          { value: "system", label: "System default" },
+          { value: "mdy", label: "MM/DD/YY" },
+          { value: "dmy", label: "DD/MM/YY" },
+          { value: "iso", label: "YYYY-MM-DD" },
         ],
         onChange: v => updateSetting("dateStyle", v),
       },
       {
         category: "general",
+        group: "Navigation",
+        type: "choice",
+        title: "Recents long-tap action",
+        description: "Action when holding the Recents navigation icon",
+        value: s.recentsLongTap,
+        options: [
+          { value: "resume", label: "Resume last read chapter" },
+          { value: "downloads", label: "Open download queue" },
+        ],
+        onChange: v => updateSetting("recentsLongTap", v),
+      },
+      {
+        category: "general",
+        group: "Navigation",
+        type: "choice",
+        title: "Browse long-tap action",
+        description: "Action when holding the Browse navigation icon",
+        value: s.browseLongTap,
+        options: [
+          { value: "extensions", label: "Open Extensions tab" },
+          { value: "repos", label: "Open Extension repositories" },
+        ],
+        onChange: v => updateSetting("browseLongTap", v),
+      },
+      {
+        category: "general",
+        group: "Confirmations",
         type: "toggle",
         title: "Confirm before deleting downloads",
         subtitle: "Ask before removing downloaded chapters",
         value: s.confirmDeleteDownload,
         onChange: v => updateSetting("confirmDeleteDownload", v),
       },
+      {
+        category: "general",
+        group: "Confirmations",
+        type: "toggle",
+        title: "Confirm before removing from library",
+        subtitle: "Ask before removing a saved title from your library",
+        value: s.confirmRemoveLibrary,
+        onChange: v => updateSetting("confirmRemoveLibrary", v),
+      },
 
-      // Appearance
+      // ==================== APPEARANCE ====================
       {
         category: "appearance",
-        type: "choice",
-        title: "Color theme",
-        subtitle: "Accent and dark canvas palette",
-        value: s.theme,
-        options: [
-          { value: "midnight", label: "Midnight Dusk (Yokai)" },
-          { value: "blue", label: "Tachiyomi Blue" },
-          { value: "teal", label: "Teal & Mint" },
-          { value: "strawberry", label: "Strawberry Daiquiri" },
-        ],
-        onChange: v => updateSetting("theme", v),
+        group: "App theme",
+        type: "theme-carousel",
+        mode: "light",
+        title: "Light theme",
+        themes: LIGHT_THEMES,
+        selectedId: s.lightTheme,
+        activeMode: s.followSystemTheme ? resolveActiveTheme(s).isLight : s.themeMode === "light",
+        onSelect: id => updateSetting("lightTheme", id, { themeMode: "light", theme: id }),
       },
       {
         category: "appearance",
+        group: "App theme",
+        type: "theme-carousel",
+        mode: "dark",
+        title: "Dark theme",
+        themes: DARK_THEMES,
+        selectedId: s.darkTheme,
+        activeMode: s.followSystemTheme ? !resolveActiveTheme(s).isLight : s.themeMode !== "light",
+        onSelect: id => updateSetting("darkTheme", id, { themeMode: "dark", theme: id }),
+      },
+      {
+        category: "appearance",
+        group: "App theme",
+        type: "toggle",
+        title: "Follow system theme",
+        subtitle: "Switch automatically between your selected light and dark themes",
+        value: s.followSystemTheme,
+        onChange: v => updateSetting("followSystemTheme", v),
+      },
+      {
+        category: "appearance",
+        group: "App theme",
         type: "toggle",
         title: "Pure black dark mode",
-        subtitle: "True #000000 AMOLED background",
+        subtitle: "True #000000 AMOLED background in dark themes",
         value: s.amoledBlack,
         onChange: v => updateSetting("amoledBlack", v),
       },
       {
         category: "appearance",
+        group: "Display",
+        type: "toggle",
+        title: "Expanded toolbar",
+        subtitle: "Show a larger Yokai-style title at the top of main screens",
+        value: s.expandedToolbar,
+        onChange: v => updateSetting("expandedToolbar", v),
+      },
+      {
+        category: "appearance",
+        group: "Display",
+        type: "toggle",
+        title: "Compact spacing",
+        subtitle: "Tighter grid gaps and list row height to fit more on screen",
+        value: s.compactDensity,
+        onChange: v => updateSetting("compactDensity", v),
+      },
+      {
+        category: "appearance",
+        group: "Navigation",
+        type: "toggle",
+        title: "Hide bottom navigation on scroll",
+        subtitle: "Slide the bottom bar away while scrolling down lists",
+        value: s.hideBottomNavOnScroll,
+        onChange: v => updateSetting("hideBottomNavOnScroll", v),
+      },
+      {
+        category: "appearance",
+        group: "Navigation",
         type: "toggle",
         title: "Show navigation labels",
         subtitle: "Display text labels under bottom navigation icons",
@@ -210,12 +607,59 @@ export function setupSettings(ctx) {
         onChange: v => updateSetting("navLabels", v),
       },
 
-      // Library
+      // ==================== LIBRARY ====================
       {
         category: "library",
+        group: "General",
+        type: "toggle",
+        title: "Sort by ignoring articles",
+        subtitle: "When sorting alphabetically, ignore leading articles (a, an, the)",
+        value: s.sortIgnoreArticles,
+        onChange: v => updateSetting("sortIgnoreArticles", v),
+      },
+      {
+        category: "library",
+        group: "General",
+        type: "toggle",
+        title: "Search suggestions",
+        subtitle: "Show helpful search tips and quick genre filters in Library",
+        value: s.searchSuggestions,
+        onChange: v => updateSetting("searchSuggestions", v),
+      },
+      {
+        category: "library",
+        group: "General",
+        type: "action",
+        title: "Display options",
+        subtitle: "Can also be found in Library filter & sort sheet",
+        onClick: () => ctx.openSheet("library-sheet"),
+      },
+      {
+        category: "library",
+        group: "Categories",
+        type: "action",
+        title: categories.length ? "Edit categories" : "Add categories",
+        subtitle: categories.length
+          ? `${categories.length} custom categor${categories.length === 1 ? "y" : "ies"}`
+          : "Group saved series into custom shelves",
+        onClick: () => ctx.openCategoriesManager(),
+      },
+      {
+        category: "library",
+        group: "Categories",
+        type: "choice",
+        title: "Default category",
+        description: "Category assigned when adding a series to your library",
+        value: s.defaultCategory,
+        options: defaultCategoryOptions,
+        onChange: v => updateSetting("defaultCategory", v),
+      },
+      {
+        category: "library",
+        group: "Grid & Badges",
         type: "choice",
         title: "Display mode",
-        subtitle: "Default layout for your library",
+        description: "Default layout for your library",
         value: libPrefs.display,
         options: [
           { value: "comfortable", label: "Comfortable grid" },
@@ -226,28 +670,32 @@ export function setupSettings(ctx) {
       },
       {
         category: "library",
+        group: "Grid & Badges",
         type: "choice",
         title: "Grid columns",
-        subtitle: "Items per row in grid view",
+        description: "Items per row in grid view",
         value: s.libraryColumns,
         options: [
           { value: "auto", label: "Default (3)" },
           { value: "2", label: "2 columns" },
           { value: "3", label: "3 columns" },
           { value: "4", label: "4 columns" },
+          { value: "5", label: "5 columns" },
         ],
         onChange: v => updateSetting("libraryColumns", v),
       },
       {
         category: "library",
+        group: "Grid & Badges",
         type: "toggle",
         title: "Unread badges",
-        subtitle: "Show lavender unread chapter count on covers",
+        subtitle: "Show unread chapter count on covers",
         value: s.showUnreadBadge,
         onChange: v => updateSetting("showUnreadBadge", v),
       },
       {
         category: "library",
+        group: "Grid & Badges",
         type: "toggle",
         title: "Download badges",
         subtitle: "Show downloaded chapter count on covers",
@@ -256,19 +704,43 @@ export function setupSettings(ctx) {
       },
       {
         category: "library",
+        group: "Grid & Badges",
         type: "toggle",
         title: "Quick-resume book button",
         subtitle: "Show circular continue-reading button on covers",
         value: s.showCoverResume,
         onChange: v => updateSetting("showCoverResume", v),
       },
+      {
+        category: "library",
+        group: "Behavior",
+        type: "choice",
+        title: "Default chapter order",
+        description: "Initial chapter sorting on series detail pages",
+        value: s.defaultChapterSort,
+        options: [
+          { value: "newest", label: "Newest first (source order)" },
+          { value: "oldest", label: "Oldest first (ascending)" },
+        ],
+        onChange: v => updateSetting("defaultChapterSort", v),
+      },
+      {
+        category: "library",
+        group: "Behavior",
+        type: "toggle",
+        title: "Skip read chapters on quick-resume",
+        subtitle: "Continue button jumps to the next unread chapter",
+        value: s.skipReadOnResume,
+        onChange: v => updateSetting("skipReadOnResume", v),
+      },
 
-      // Reader
+      // ==================== READER ====================
       {
         category: "reader",
+        group: "General",
         type: "choice",
         title: "Default reading mode",
-        subtitle: "Used unless overridden per series",
+        description: "Used unless overridden per series",
         value: rPrefs.defaults.mode,
         options: [
           { value: "long-strip", label: "Long strip (Webtoon)" },
@@ -280,22 +752,10 @@ export function setupSettings(ctx) {
       },
       {
         category: "reader",
-        type: "choice",
-        title: "Default scale type",
-        subtitle: "How pages fit in Right to left / Left to right modes",
-        value: rPrefs.defaults.scale,
-        options: [
-          { value: "fit-screen", label: "Fit screen" },
-          { value: "fit-width", label: "Fit width" },
-          { value: "fit-height", label: "Fit height" },
-        ],
-        onChange: v => ctx.updateDefaultReaderPrefs({ scale: v }),
-      },
-      {
-        category: "reader",
+        group: "General",
         type: "choice",
         title: "Default zoom level",
-        subtitle: "Initial magnification when opening a chapter",
+        description: "Initial magnification when opening a chapter",
         value: String(rPrefs.defaults.zoom),
         options: [
           { value: "100", label: "100%" },
@@ -308,22 +768,78 @@ export function setupSettings(ctx) {
       },
       {
         category: "reader",
-        type: "toggle",
-        title: "Double-tap to zoom",
-        subtitle: "Double-tap any page to toggle magnification",
-        value: s.doubleTapZoom,
-        onChange: v => updateSetting("doubleTapZoom", v),
+        group: "General",
+        type: "choice",
+        title: "Page preload amount",
+        description: "Number of upcoming pages to preload while reading",
+        value: String(s.pagePreload),
+        options: [
+          { value: "2", label: "2 pages" },
+          { value: "4", label: "4 pages (Default)" },
+          { value: "6", label: "6 pages" },
+          { value: "8", label: "8 pages" },
+        ],
+        onChange: v => updateSetting("pagePreload", Number(v)),
       },
       {
         category: "reader",
+        group: "General",
         type: "toggle",
-        title: "Tap screen edges to turn pages",
-        subtitle: "Turn pages by tapping left/right edges in paged modes",
-        value: s.tapEdgeTurn,
-        onChange: v => updateSetting("tapEdgeTurn", v),
+        title: "Animate page transitions",
+        subtitle: "Smooth fade transitions when turning pages in paged mode",
+        value: s.animatePageTurn,
+        onChange: v => updateSetting("animatePageTurn", v),
       },
       {
         category: "reader",
+        group: "Display",
+        type: "choice",
+        title: "Default orientation",
+        description: "Screen rotation lock while reading chapters",
+        value: s.readerOrientation,
+        options: [
+          { value: "free", label: "Free (System)" },
+          { value: "portrait", label: "Portrait" },
+          { value: "landscape", label: "Landscape" },
+        ],
+        onChange: v => updateSetting("readerOrientation", v),
+      },
+      {
+        category: "reader",
+        group: "Display",
+        type: "choice",
+        title: "Background color",
+        description: "Canvas color behind manga pages",
+        value: s.readerBg,
+        options: [
+          { value: "black", label: "Black" },
+          { value: "gray", label: "Dark gray" },
+          { value: "white", label: "White" },
+          { value: "theme", label: "App theme default" },
+        ],
+        onChange: v => updateSetting("readerBg", v),
+      },
+      {
+        category: "reader",
+        group: "Display",
+        type: "toggle",
+        title: "Keep screen on",
+        subtitle: "Prevent the display from sleeping while reading",
+        value: s.keepScreenOn,
+        onChange: v => updateSetting("keepScreenOn", v),
+      },
+      {
+        category: "reader",
+        group: "Display",
+        type: "toggle",
+        title: "Show page number",
+        subtitle: "Show a subtle floating page indicator when controls are hidden",
+        value: s.showPageNumber,
+        onChange: v => updateSetting("showPageNumber", v),
+      },
+      {
+        category: "reader",
+        group: "Display",
         type: "toggle",
         title: "Start with controls hidden",
         subtitle: "Open chapters directly in full-screen reading view",
@@ -332,6 +848,118 @@ export function setupSettings(ctx) {
       },
       {
         category: "reader",
+        group: "Reading",
+        type: "toggle",
+        title: "Skip read chapters",
+        subtitle: "Next Chapter skips over chapters already marked as read",
+        value: s.skipReadChapters,
+        onChange: v => updateSetting("skipReadChapters", v),
+      },
+      {
+        category: "reader",
+        group: "Reading",
+        type: "toggle",
+        title: "Always show chapter transition",
+        subtitle: "Show the Next chapter prompt at the end of a chapter",
+        value: s.alwaysShowChapterTransition,
+        onChange: v => updateSetting("alwaysShowChapterTransition", v),
+      },
+      {
+        category: "reader",
+        group: "Paged",
+        type: "choice",
+        title: "Scale type",
+        description: "How pages fit in Right to left / Left to right modes",
+        value: rPrefs.defaults.scale,
+        options: [
+          { value: "fit-screen", label: "Fit screen" },
+          { value: "fit-width", label: "Fit width" },
+          { value: "fit-height", label: "Fit height" },
+        ],
+        onChange: v => ctx.updateDefaultReaderPrefs({ scale: v }),
+      },
+      {
+        category: "reader",
+        group: "Paged",
+        type: "choice",
+        title: "Tap zones",
+        description: "Where screen taps turn pages in paged mode",
+        value: s.tapZones,
+        options: [
+          { value: "default", label: "Default (Left / Right thirds)" },
+          { value: "edge", label: "Outer edges only (20%)" },
+          { value: "disabled", label: "Disabled (Controls only)" },
+        ],
+        onChange: v => updateSetting("tapZones", v, { tapEdgeTurn: v !== "disabled" }),
+      },
+      {
+        category: "reader",
+        group: "Paged",
+        type: "choice",
+        title: "Invert tapping",
+        description: "Swap previous and next tap zones",
+        value: s.invertTapping,
+        options: [
+          { value: "none", label: "None" },
+          { value: "horizontal", label: "Horizontal" },
+        ],
+        onChange: v => updateSetting("invertTapping", v),
+      },
+      {
+        category: "reader",
+        group: "Long strip",
+        type: "choice",
+        title: "Side padding",
+        description: "Horizontal margin on left and right edges in long strip mode",
+        value: String(s.stripSidePadding),
+        options: [
+          { value: "0", label: "None (0%)" },
+          { value: "5", label: "5%" },
+          { value: "10", label: "10%" },
+          { value: "15", label: "15%" },
+          { value: "20", label: "20%" },
+        ],
+        onChange: v => updateSetting("stripSidePadding", Number(v)),
+      },
+      {
+        category: "reader",
+        group: "Long strip",
+        type: "toggle",
+        title: "Double-tap to zoom",
+        subtitle: "Double-tap any page to toggle magnification",
+        value: s.doubleTapZoom,
+        onChange: v => updateSetting("doubleTapZoom", v),
+      },
+      {
+        category: "reader",
+        group: "Long strip",
+        type: "toggle",
+        title: "Hide controls while scrolling",
+        subtitle: "Automatically dismiss reader bars when scrolling a strip",
+        value: s.hideControlsOnScroll,
+        onChange: v => updateSetting("hideControlsOnScroll", v),
+      },
+      {
+        category: "reader",
+        group: "Navigation",
+        type: "toggle",
+        title: "Volume / arrow keys navigation",
+        subtitle: "Use hardware volume or keyboard arrow keys to turn pages",
+        value: s.volumeKeys,
+        onChange: v => updateSetting("volumeKeys", v),
+      },
+      {
+        category: "reader",
+        group: "Navigation",
+        type: "toggle",
+        title: "Invert volume keys",
+        subtitle: "Swap next and previous page direction for volume keys",
+        value: s.invertVolumeKeys,
+        onChange: v => updateSetting("invertVolumeKeys", v),
+      },
+      {
+        category: "reader",
+        group: "Navigation",
         type: "action",
         title: "Reset per-series reader overrides",
         subtitle: `${Object.keys(rPrefs.perManga || {}).length} custom series override(s)`,
@@ -342,17 +970,19 @@ export function setupSettings(ctx) {
         },
       },
 
-      // Downloads
+      // ==================== DOWNLOADS ====================
       {
         category: "downloads",
+        group: "General",
         type: "toggle",
-        title: "Auto-delete after reading",
-        subtitle: "Remove a downloaded chapter after reaching its last page",
-        value: s.autoDeleteAfterRead,
-        onChange: v => updateSetting("autoDeleteAfterRead", v),
+        title: "Only download over Wi-Fi",
+        subtitle: "Block new chapter downloads when using metered cellular data",
+        value: s.wifiOnlyDownload,
+        onChange: v => updateSetting("wifiOnlyDownload", v),
       },
       {
         category: "downloads",
+        group: "General",
         type: "toggle",
         title: "Download status toasts",
         subtitle: "Show brief banners when chapter downloads finish or fail",
@@ -361,13 +991,55 @@ export function setupSettings(ctx) {
       },
       {
         category: "downloads",
+        group: "Remove after read",
+        type: "choice",
+        title: "Remove after reading",
+        description: "Automatically delete downloaded chapters as you finish reading",
+        value: s.removeAfterReadMode,
+        options: [
+          { value: "disabled", label: "Disabled" },
+          { value: "last", label: "Last read chapter" },
+          { value: "second", label: "Second to last read chapter" },
+          { value: "third", label: "Third to last read chapter" },
+        ],
+        onChange: v => updateSetting("removeAfterReadMode", v, { autoDeleteAfterRead: v !== "disabled" }),
+      },
+      {
+        category: "downloads",
+        group: "Remove after read",
+        type: "toggle",
+        title: "Remove when marked as read",
+        subtitle: "Delete offline files when you manually mark a chapter as read",
+        value: s.removeWhenMarkedRead,
+        onChange: v => updateSetting("removeWhenMarkedRead", v),
+      },
+      {
+        category: "downloads",
+        group: "Download ahead",
+        type: "choice",
+        title: "Auto-download while reading",
+        description: "Automatically queue upcoming unread chapters when you open one",
+        value: String(s.downloadAhead),
+        options: [
+          { value: "0", label: "Disabled" },
+          { value: "1", label: "Next chapter" },
+          { value: "2", label: "Next 2 chapters" },
+          { value: "3", label: "Next 3 chapters" },
+          { value: "5", label: "Next 5 chapters" },
+        ],
+        onChange: v => updateSetting("downloadAhead", Number(v)),
+      },
+      {
+        category: "downloads",
+        group: "Queue & Storage",
         type: "action",
         title: "Open download queue",
-        subtitle: `${stats.activeDownloads} active · ${stats.downloadedChapters} downloaded`,
+        subtitle: `${stats.activeDownloads} active · ${stats.downloadedChapters} downloaded (${formatBytes(deviceInfo.downloadBytes)})`,
         onClick: () => ctx.navigate({ kind: "downloads" }),
       },
       {
         category: "downloads",
+        group: "Queue & Storage",
         type: "action",
         danger: true,
         title: "Delete all downloaded chapters",
@@ -377,27 +1049,24 @@ export function setupSettings(ctx) {
         disabled: stats.downloadedChapters === 0,
         onClick: async () => {
           await ctx.deleteAllDownloads();
+          await refreshDeviceInfo();
           render();
         },
       },
 
-      // Browse
+      // ==================== BROWSE ====================
       {
         category: "browse",
-        type: "action",
-        title: "Extension repositories",
-        subtitle: `${stats.repositories} opt-in repositor${stats.repositories === 1 ? "y" : "ies"} configured`,
-        onClick: () => ctx.openSheet("repos-sheet"),
+        group: "Display",
+        type: "toggle",
+        title: "Hide in-library items",
+        subtitle: "Hide titles you already saved when browsing sources",
+        value: s.hideInLibraryBrowse,
+        onChange: v => updateSetting("hideInLibraryBrowse", v),
       },
       {
         category: "browse",
-        type: "action",
-        title: "Manage installed extensions",
-        subtitle: "Trust signers, enable or disable individual sources",
-        onClick: () => ctx.navigate({ kind: "browse-hub", tab: "extensions" }),
-      },
-      {
-        category: "browse",
+        group: "Display",
         type: "toggle",
         title: "Highlight library titles when browsing",
         subtitle: 'Show "In library" badge on saved series in source listings',
@@ -406,28 +1075,88 @@ export function setupSettings(ctx) {
       },
       {
         category: "browse",
+        group: "Display",
         type: "toggle",
         title: "Show NEW chapter tag",
         subtitle: "Highlight newly discovered chapters since last refresh",
         value: s.showNewChapterTag,
         onChange: v => updateSetting("showNewChapterTag", v),
       },
+      {
+        category: "browse",
+        group: "Extensions",
+        type: "action",
+        title: "Extension repositories",
+        subtitle: `${stats.repositories} opt-in repositor${stats.repositories === 1 ? "y" : "ies"} configured`,
+        onClick: () => ctx.openSheet("repos-sheet"),
+      },
+      {
+        category: "browse",
+        group: "Extensions",
+        type: "action",
+        title: "Manage installed extensions",
+        subtitle: "Trust signers, enable or disable individual sources",
+        onClick: () => ctx.navigate({ kind: "browse-hub", tab: "extensions" }),
+      },
+      {
+        category: "browse",
+        group: "Sources",
+        type: "choice",
+        title: "Default browse tab",
+        description: "Sub-tab opened first when tapping Browse",
+        value: s.defaultBrowseTab,
+        options: [
+          { value: "sources", label: "Sources" },
+          { value: "extensions", label: "Extensions" },
+        ],
+        onChange: v => updateSetting("defaultBrowseTab", v),
+      },
+      {
+        category: "browse",
+        group: "NSFW sources",
+        type: "toggle",
+        title: "Show in sources and extensions",
+        subtitle: "Include 18+ extensions in repository catalogs and source lists",
+        value: s.showNsfwSources,
+        onChange: v => updateSetting("showNsfwSources", v),
+      },
 
-      // Tracking
+      // ==================== TRACKING ====================
       {
         category: "tracking",
+        group: "Behavior",
+        type: "toggle",
+        title: "Auto-mark chapter read at last page",
+        subtitle: "Automatically mark a chapter read when you reach its final page",
+        value: s.autoMarkReadAtLastPage,
+        onChange: v => updateSetting("autoMarkReadAtLastPage", v),
+      },
+      {
+        category: "tracking",
+        group: "Behavior",
+        type: "toggle",
+        title: "Save reading history",
+        subtitle: "Record opened chapters in Recents history",
+        value: s.saveReadingHistory,
+        onChange: v => updateSetting("saveReadingHistory", v),
+      },
+      {
+        category: "tracking",
+        group: "Services",
         type: "info",
         title: "External trackers",
         subtitle: "AniList, MyAnimeList, and MangaUpdates sync are planned for a future update.",
       },
       {
         category: "tracking",
+        group: "Local progress",
         type: "info",
-        title: "Local progress tracking",
-        subtitle: `${stats.libraryCount} library titles · ${stats.historyCount} recently read entries`,
+        title: "Library & reading stats",
+        subtitle: `${stats.libraryCount} library titles · ${stats.readChaptersCount} read chapters · ${stats.historyCount} recents`,
       },
       {
         category: "tracking",
+        group: "Local progress",
         type: "action",
         danger: true,
         title: "Clear reading history",
@@ -440,22 +1169,25 @@ export function setupSettings(ctx) {
         },
       },
 
-      // Data and storage
+      // ==================== DATA AND STORAGE ====================
       {
         category: "storage",
+        group: "Backup and restore",
         type: "action",
-        title: "Create backup",
-        subtitle: "Save library, progress, settings, and repository URLs locally",
+        title: "Create local backup",
+        subtitle: "Save library, categories, progress, settings, and repos on device",
         onClick: async () => {
           await ctx.createBackup();
+          await refreshDeviceInfo();
           render();
         },
       },
       {
         category: "storage",
+        group: "Backup and restore",
         type: "action",
         title: "Restore latest local backup",
-        subtitle: "Restore from tetsuyomi-backup-latest.json on device",
+        subtitle: backupSubtitle,
         onClick: async () => {
           await ctx.restoreLocalBackup();
           render();
@@ -463,9 +1195,18 @@ export function setupSettings(ctx) {
       },
       {
         category: "storage",
+        group: "Backup and restore",
+        type: "action",
+        title: "Export backup JSON file",
+        subtitle: "Download a portable timestamped Tetsuyomi JSON backup",
+        onClick: () => ctx.exportBackupFile(),
+      },
+      {
+        category: "storage",
+        group: "Backup and restore",
         type: "action",
         title: "Import backup JSON file",
-        subtitle: "Pick a Tetsuyomi JSON backup file from device storage",
+        subtitle: "Pick a Tetsuyomi or Rustayomi JSON backup file from device storage",
         onClick: () => {
           backupFileInput.value = "";
           backupFileInput.click();
@@ -473,9 +1214,17 @@ export function setupSettings(ctx) {
       },
       {
         category: "storage",
+        group: "Storage usage",
+        type: "info",
+        title: "Offline chapters",
+        subtitle: `${stats.downloadedChapters} chapter${stats.downloadedChapters === 1 ? "" : "s"} · ${formatBytes(deviceInfo.downloadBytes)}`,
+      },
+      {
+        category: "storage",
+        group: "Storage usage",
         type: "action",
         title: "Clear cover & image cache",
-        subtitle: `Cached on disk: ${formatBytes(deviceInfo.cacheBytes)}`,
+        subtitle: `Used: ${formatBytes(deviceInfo.cacheBytes)}`,
         onClick: async () => {
           ctx.clearCoverCache();
           try {
@@ -490,14 +1239,18 @@ export function setupSettings(ctx) {
       },
       {
         category: "storage",
-        type: "info",
-        title: "Storage summary",
-        subtitle: `${stats.libraryCount} library · ${stats.downloadedChapters} offline chapters · ${stats.repositories} repos`,
+        group: "Storage usage",
+        type: "toggle",
+        title: "Auto-clear cache on startup",
+        subtitle: "Clear temporary HTTP and page image cache when Tetsuyomi starts",
+        value: s.autoClearCacheOnStartup,
+        onChange: v => updateSetting("autoClearCacheOnStartup", v),
       },
 
-      // Security
+      // ==================== SECURITY ====================
       {
         category: "security",
+        group: "Privacy",
         type: "toggle",
         title: "Incognito mode",
         subtitle: "Pause saving reading history and page progress",
@@ -509,21 +1262,47 @@ export function setupSettings(ctx) {
       },
       {
         category: "security",
-        type: "info",
-        title: "Extension isolation & trust",
-        subtitle: "Extensions are installed privately inside app storage, verified against the repository SHA-256 signer, and require explicit signer trust + per-source opt-in.",
+        group: "Privacy",
+        type: "toggle",
+        title: "Hide notification content",
+        subtitle: "Hide series and chapter names in background download notifications",
+        value: s.hideNotificationContent,
+        onChange: v => updateSetting("hideNotificationContent", v),
       },
       {
         category: "security",
+        group: "Screen security",
+        type: "choice",
+        title: "Secure screen",
+        description: "Hide app content in Android recents and block screenshots",
+        value: s.secureScreen,
+        options: [
+          { value: "never", label: "Never" },
+          { value: "incognito", label: "Incognito mode only" },
+          { value: "always", label: "Always" },
+        ],
+        onChange: v => updateSetting("secureScreen", v),
+      },
+      {
+        category: "security",
+        group: "Extensions",
+        type: "info",
+        title: "Extension isolation & trust",
+        subtitle: "Extensions install privately inside app storage, verify repository SHA-256 signers, and require explicit signer trust + per-source opt-in.",
+      },
+      {
+        category: "security",
+        group: "Extensions",
         type: "action",
         title: "Review installed extensions",
         subtitle: "Inspect signers or uninstall extensions",
         onClick: () => ctx.navigate({ kind: "browse-hub", tab: "extensions" }),
       },
 
-      // Advanced
+      // ==================== ADVANCED ====================
       {
         category: "advanced",
+        group: "Network",
         type: "action",
         title: "Clear WebView cookies",
         subtitle: "Reset saved cookies for sources and WebView sessions",
@@ -538,6 +1317,30 @@ export function setupSettings(ctx) {
       },
       {
         category: "advanced",
+        group: "Network",
+        type: "action",
+        title: "Clear WebView data",
+        subtitle: "Clear WebView local storage, form data, cache, and cookies",
+        onClick: async () => {
+          try {
+            await ctx.invoke("host_utility", { action: "clear_webview_data" });
+            ctx.showToast("Cleared WebView data");
+          } catch (error) {
+            ctx.showToast(String(error), true);
+          }
+        },
+      },
+      {
+        category: "advanced",
+        group: "Network",
+        type: "action",
+        title: "Default User-Agent string",
+        subtitle: deviceInfo.userAgent || navigator.userAgent,
+        onClick: () => openUserAgentEditor(),
+      },
+      {
+        category: "advanced",
+        group: "Data management",
         type: "action",
         title: "Clear HTTP & page cache",
         subtitle: `Disk cache: ${formatBytes(deviceInfo.cacheBytes)}`,
@@ -555,54 +1358,191 @@ export function setupSettings(ctx) {
       },
       {
         category: "advanced",
-        type: "info",
-        title: "Active User-Agent",
-        subtitle: deviceInfo.userAgent || navigator.userAgent,
+        group: "Data management",
+        type: "action",
+        title: "Clear cached manga metadata",
+        subtitle: "Removes cached cover URLs and synopses; refreshes automatically on open",
+        onClick: () => {
+          ctx.clearMangaMeta();
+          ctx.showToast("Cleared cached metadata");
+        },
       },
       {
         category: "advanced",
+        group: "Data management",
         type: "action",
         danger: true,
         title: "Reset all app settings",
-        subtitle: "Restores theme, library, and reader defaults (keeps library & downloads)",
+        subtitle: "Restores theme, library, reader, and download defaults (keeps library & downloads)",
         onClick: () => {
           ctx.resetAllSettings();
           ctx.showToast("Settings reset to defaults");
           render();
         },
       },
+      {
+        category: "advanced",
+        group: "Background activity",
+        type: "action",
+        title: "Disable battery optimization",
+        subtitle: "Prevent Android from interrupting background chapter downloads",
+        onClick: async () => {
+          try {
+            await ctx.invoke("host_utility", { action: "open_battery_settings" });
+          } catch {
+            ctx.showToast("Battery settings are available on Android");
+          }
+        },
+      },
+      {
+        category: "advanced",
+        group: "Developer",
+        type: "action",
+        title: "Copy debug info",
+        subtitle: "Copy version, Android API, storage stats, and User-Agent to clipboard",
+        onClick: () => copyText(buildDebugSummary(), "debug info"),
+      },
+      {
+        category: "advanced",
+        group: "Developer",
+        type: "toggle",
+        title: "Verbose error details",
+        subtitle: "Show detailed error descriptions in banners and download queue",
+        value: s.verboseErrors,
+        onChange: v => updateSetting("verboseErrors", v),
+      },
 
-      // About
+      // ==================== ABOUT ====================
       {
         category: "about",
-        type: "info",
+        group: "",
+        type: "about-hero",
         title: "Tetsuyomi",
-        subtitle: "Version 0.1.0 · Android ARM64 preview (UI/Core)",
+        subtitle: "Version 0.1.0 · Android ARM64 (UI/Core)",
       },
       {
         category: "about",
+        group: "Build",
+        type: "action",
+        title: "Version",
+        subtitle: "0.1.0 (UI/Core) · Tap to copy device & build info",
+        onClick: () => copyText(buildDebugSummary(), "build info"),
+      },
+      {
+        category: "about",
+        group: "Build",
         type: "info",
-        title: "Runtime",
+        title: "Runtime & device",
         subtitle: deviceInfo.androidSdk
-          ? `Android API ${deviceInfo.androidSdk} · Tauri + Rust + Kotlin Extension Host`
+          ? `${deviceInfo.deviceModel || "Android"} · Android ${deviceInfo.androidRelease || ""} (API ${deviceInfo.androidSdk}) · Tauri + Rust + Kotlin`
           : "Tauri + Rust + Kotlin Extension Host",
       },
       {
         category: "about",
+        group: "Licenses",
         type: "info",
         title: "Open-source notices",
-        subtitle: "Extension host compatibility layer includes Apache-2.0 licensed interfaces.",
+        subtitle: "Tetsuyomi is licensed under Apache-2.0. Extension host compatibility interfaces follow upstream Tachiyomi / Mihon / Yokai Apache-2.0 APIs.",
       },
     ];
   }
 
+  function renderThemeCarousel(item) {
+    const li = document.createElement("li");
+    li.className = "theme-carousel-block";
+    const label = document.createElement("div");
+    label.className = "theme-carousel-label";
+    label.textContent = item.title;
+
+    const track = document.createElement("div");
+    track.className = "theme-carousel";
+    track.setAttribute("role", "radiogroup");
+    track.setAttribute("aria-label", item.title);
+
+    for (const theme of item.themes) {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "theme-card";
+      card.setAttribute("role", "radio");
+      const isSelected = item.selectedId === theme.id && item.activeMode;
+      card.setAttribute("aria-checked", String(isSelected));
+      card.onclick = () => {
+        item.onSelect(theme.id);
+        render();
+      };
+
+      const phone = document.createElement("div");
+      phone.className = `theme-phone tp-${theme.id}`;
+      const bar = document.createElement("div");
+      bar.className = "theme-phone-bar";
+      const hero = document.createElement("div");
+      hero.className = "theme-phone-hero";
+      const row1 = document.createElement("div");
+      row1.className = "theme-phone-row";
+      const p1 = document.createElement("div");
+      p1.className = "theme-phone-pill";
+      const acc = document.createElement("div");
+      acc.className = "theme-phone-accent";
+      row1.append(p1, acc);
+      const row2 = document.createElement("div");
+      row2.className = "theme-phone-row";
+      const s1 = document.createElement("div");
+      s1.className = "theme-phone-sub";
+      const s2 = document.createElement("div");
+      s2.className = "theme-phone-sub";
+      row2.append(s1, s2);
+      const nav = document.createElement("div");
+      nav.className = "theme-phone-nav";
+      for (let i = 0; i < 3; i++) {
+        const dot = document.createElement("span");
+        dot.className = i === 1 ? "theme-phone-dot active" : "theme-phone-dot";
+        nav.append(dot);
+      }
+      const check = document.createElement("span");
+      check.className = "theme-card-check";
+      check.append(svgEl('<path d="M5 12.5 9.5 17 19 7.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>'));
+
+      phone.append(bar, hero, row1, row2, nav, check);
+      const name = document.createElement("span");
+      name.className = "theme-card-name";
+      name.textContent = theme.name;
+      card.append(phone, name);
+      track.append(card);
+    }
+
+    li.append(label, track);
+    return li;
+  }
+
   function renderPreferenceItem(item, categoryLabel = "") {
+    if (item.type === "theme-carousel") {
+      return renderThemeCarousel(item);
+    }
+
+    if (item.type === "about-hero") {
+      const li = document.createElement("li");
+      li.className = "about-hero-card";
+      const img = document.createElement("img");
+      img.src = "app-icon.png";
+      img.alt = "Tetsuyomi icon";
+      img.className = "about-app-icon";
+      const copy = document.createElement("div");
+      copy.className = "about-hero-copy";
+      const title = document.createElement("strong");
+      title.textContent = item.title;
+      const sub = document.createElement("span");
+      sub.textContent = item.subtitle;
+      copy.append(title, sub);
+      li.append(img, copy);
+      return li;
+    }
+
     const li = document.createElement("li");
     li.className = "pref-item";
 
     if (item.type === "toggle") {
       const row = document.createElement("div");
-      row.className = "pref-row";
+      row.className = "pref-row pref-action";
       const copy = document.createElement("div");
       copy.className = "pref-copy";
       const title = document.createElement("strong");
@@ -617,42 +1557,37 @@ export function setupSettings(ctx) {
       sw.setAttribute("role", "switch");
       sw.setAttribute("aria-checked", String(Boolean(item.value)));
       sw.setAttribute("aria-label", item.title);
-      sw.onclick = () => {
+
+      const toggle = () => {
         item.onChange(!item.value);
         render();
       };
+      sw.onclick = e => {
+        e.stopPropagation();
+        toggle();
+      };
+      row.onclick = toggle;
       row.append(copy, sw);
       li.append(row);
       return li;
     }
 
     if (item.type === "choice") {
-      const wrap = document.createElement("div");
-      wrap.className = "pref-choice-block";
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "pref-row pref-action";
       const copy = document.createElement("div");
       copy.className = "pref-copy";
       const title = document.createElement("strong");
       title.textContent = item.title;
+      const current = item.options.find(o => String(o.value) === String(item.value));
       const sub = document.createElement("small");
-      sub.textContent = categoryLabel ? `${categoryLabel} · ${item.subtitle}` : item.subtitle;
+      const currentLabel = current ? current.label : String(item.value);
+      sub.textContent = categoryLabel ? `${categoryLabel} · ${currentLabel}` : currentLabel;
       copy.append(title, sub);
-
-      const chips = document.createElement("div");
-      chips.className = "chip-row pref-chips";
-      for (const opt of item.options) {
-        const chip = document.createElement("button");
-        chip.type = "button";
-        chip.className = "filter-chip";
-        chip.textContent = opt.label;
-        chip.setAttribute("aria-selected", String(opt.value === item.value));
-        chip.onclick = () => {
-          item.onChange(opt.value);
-          render();
-        };
-        chips.append(chip);
-      }
-      wrap.append(copy, chips);
-      li.append(wrap);
+      btn.append(copy);
+      btn.onclick = () => openChoicePicker(item);
+      li.append(btn);
       return li;
     }
 
@@ -695,6 +1630,10 @@ export function setupSettings(ctx) {
     listEl.replaceChildren();
     const isRoot = !activeCategory;
     searchWrap.hidden = !isRoot;
+    heroTitleEl.hidden = isRoot;
+    if (!isRoot) {
+      heroTitleEl.textContent = SETTINGS_CATEGORIES.find(c => c.id === activeCategory)?.title || "Settings";
+    }
     const query = isRoot ? searchInput.value.trim().toLocaleLowerCase() : "";
     searchClear.hidden = !searchInput.value;
 
@@ -722,9 +1661,13 @@ export function setupSettings(ctx) {
     if (isRoot && query) {
       const catNames = Object.fromEntries(SETTINGS_CATEGORIES.map(c => [c.id, c.title]));
       const matches = allItems.filter(item => {
+        if (item.type === "about-hero") return false;
         const catTitle = catNames[item.category] || "";
         const optText = (item.options || []).map(o => o.label).join(" ");
-        return `${catTitle} ${item.title} ${item.subtitle} ${optText}`.toLocaleLowerCase().includes(query);
+        const themeText = (item.themes || []).map(t => t.name).join(" ");
+        return `${catTitle} ${item.group || ""} ${item.title || ""} ${item.subtitle || ""} ${item.description || ""} ${optText} ${themeText}`
+          .toLocaleLowerCase()
+          .includes(query);
       });
       if (!matches.length) {
         const empty = document.createElement("li");
@@ -740,7 +1683,17 @@ export function setupSettings(ctx) {
     }
 
     const items = allItems.filter(item => item.category === activeCategory);
+    let lastGroup = null;
+    let renderedGroups = 0;
     for (const item of items) {
+      if (item.group && item.group !== lastGroup) {
+        const header = document.createElement("li");
+        header.className = renderedGroups === 0 ? "pref-group-header first-group" : "pref-group-header";
+        header.textContent = item.group;
+        listEl.append(header);
+        lastGroup = item.group;
+        renderedGroups++;
+      }
       listEl.append(renderPreferenceItem(item));
     }
   }
@@ -764,16 +1717,32 @@ export function setupSettings(ctx) {
     }
   });
 
+  // React to system light/dark changes live when Follow system theme is on.
+  if (window.matchMedia) {
+    const mq = window.matchMedia("(prefers-color-scheme: light)");
+    const onSchemeChange = () => {
+      const s = ctx.getAppSettings();
+      if (s.followSystemTheme) {
+        applyAppSettings(s);
+        if (activeCategory === "appearance") render();
+      }
+    };
+    mq.addEventListener?.("change", onSchemeChange);
+  }
+
   return {
     open(category = null) {
       activeCategory = category;
       if (!category) searchInput.value = "";
       render();
-      if (category === "storage" || category === "advanced" || category === "about") {
+      if (category === "downloads" || category === "storage" || category === "advanced" || category === "about") {
         refreshDeviceInfo().then(() => {
           if (activeCategory === category) render();
         });
       }
+    },
+    refresh() {
+      if (activeCategory !== null) render();
     },
     categoryTitle(category) {
       return SETTINGS_CATEGORIES.find(c => c.id === category)?.title || "Settings";

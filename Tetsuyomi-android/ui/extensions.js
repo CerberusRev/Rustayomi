@@ -70,7 +70,7 @@ function pillButton(label, className, callback) {
   return button;
 }
 
-export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadgeChange }) {
+export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadgeChange, getAppSettings }) {
   const byId = id => document.getElementById(id);
   const form = byId("repo-form");
   const input = byId("repo-url");
@@ -605,7 +605,11 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
       return;
     }
     byId("catalog-heading").textContent = `${catalog.name} catalog`;
-    const matches = catalog.extensions.filter(ext => matchesExtensionFilter(ext.name, ext.sources));
+    const showNsfw = getAppSettings ? getAppSettings().showNsfwSources !== false : true;
+    const matches = catalog.extensions.filter(ext => {
+      if (!showNsfw && (ext.nsfw === 1 || ext.nsfw === true)) return false;
+      return matchesExtensionFilter(ext.name, ext.sources);
+    });
     more.hidden = matches.length <= limit;
     for (const extension of matches.slice(0, limit)) {
       extensionsEl.append(catalogRow(extension));
@@ -678,10 +682,16 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
   return {
     openBrowse(preferredTab) {
       if (preferredTab) setBrowseTab(preferredTab);
-      else setBrowseTab(enabledSources().length ? "sources" : (repositories.length || installed.length ? "extensions" : "sources"));
+      else {
+        const pref = getAppSettings?.()?.defaultBrowseTab;
+        if (pref === "extensions") setBrowseTab("extensions");
+        else setBrowseTab(enabledSources().length ? "sources" : (repositories.length || installed.length ? "extensions" : "sources"));
+      }
+      renderCatalog();
     },
     refresh() {
       updateInstalled().catch(error => { setStatus(String(error)); });
+      renderCatalog();
     },
     enabledCount() {
       return enabledSources().length;

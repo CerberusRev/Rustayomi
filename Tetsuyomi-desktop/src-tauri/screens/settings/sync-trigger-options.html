@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tetsuyomi - Settings > Sync Triggers</title>
+  <link rel="stylesheet" href="/tauri/css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top App Bar -->
+    <header class="top-nav">
+      <button class="btn btn-secondary" id="backBtn" style="width: 40px; padding: 4px;">←</button>
+      <div class="title">Sync Triggers</div>
+      <div style="width: 40px;"></div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content" id="mainContent">
+      <!-- On-Bookmark Trigger Section -->
+      <div class="card" style="padding: 24px;">
+        <h2 class="settings-section-title">On-Bookmark Trigger</h2>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Enable on-bookmark sync:</div>
+          <label style="display: flex; align-items: center; gap: 8px;">
+            <input type="checkbox" id="onBookmarkEnabled">
+            Enabled
+          </label>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Syncable items:</div>
+          <div style="display: flex; gap: 16px;">
+            <label style="display: flex; align-items: center; gap: 4px;">
+              <input type="checkbox" checked class="trigger-checkbox" value="chapter">
+              Chapters
+            </label>
+            <label style="display: flex; align-items: center; gap: 4px;">
+              <input type="checkbox" checked class="trigger-checkbox" value="volume">
+              Volumes
+            </label>
+          </div>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Trigger action:</div>
+          <select id="onBookmarkTriggerAction" style="padding: 8px 12px; background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); border: 1px solid var(--md-sys-color-surface); border-radius: 4px; cursor: pointer;">
+            <option value="sync">Sync library</option>
+            <option value="add-to-favorites">Add to favorites</option>
+            <option value="download">Download chapter</option>
+          </select>
+        </div>
+
+        <hr style="margin: 24px 0; border: none; border-top: 1px solid var(--md-sys-color-surface-variant);">
+
+        <!-- On-Chapter Read Trigger Section -->
+        <h2 class="settings-section-title" style="margin-top: 24px;">On-Chapter Read Trigger</h2>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Enable on-chapter read sync:</div>
+          <label style="display: flex; align-items: center; gap: 8px;">
+            <input type="checkbox" id="onChapterReadEnabled">
+            Enabled
+          </label>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Trigger action:</div>
+          <select id="onChapterReadTriggerAction" style="padding: 8px 12px; background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); border: 1px solid var(--md-sys-color-surface); border-radius: 4px; cursor: pointer;">
+            <option value="nothing">No action</option>
+            <option value="mark-read">Mark as read</option>
+            <option value="update-progress">Update reading progress</option>
+          </select>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Delay after start (seconds):</div>
+          <input type="number" id="onChapterReadDelay" value="5" min="0" max="300" style="width: 80px;">
+        </div>
+
+        <hr style="margin: 24px 0; border: none; border-top: 1px solid var(--md-sys-color-surface-variant);">
+
+        <!-- Trigger Status -->
+        <div style="padding: 16px; background: var(--md-sys-color-surface-variant); border-radius: 4px; margin-top: 24px;">
+          <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">Triggers will fire when:</div>
+          <ul style="margin: 8px 0 0 16px; font-size: 12px; color: var(--md-sys-color-on-surface-variant);">
+            <li>On-bookmark: When a manga chapter is bookmarked</li>
+            <li>On-chapter read: When a chapter reading session starts</li>
+          </ul>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module">
+    import { invoke } from '@tauri/api/tauri';
+
+    // API response types
+    export type ApiResponse<T> = {
+      success: boolean;
+      data?: T;
+      error?: string;
+    };
+
+    // Sync trigger options shape
+    export type SyncTriggerOptions = {
+      onBookmarkEnabled: boolean;
+      onBookmarkTriggerAction: 'sync' | 'add-to-favorites' | 'download';
+      onBookmarkTriggerItems: 'chapter'[] | 'volume'[] | ('chapter' | 'volume)[]';
+      onChapterReadEnabled: boolean;
+      onChapterReadTriggerAction: 'nothing' | 'mark-read' | 'update-progress';
+      onChapterReadDelay: number;
+    };
+
+    // Initialize on DOMContentLoaded
+    document.addEventListener('DOMContentLoaded', async () => {
+      try {
+        // Load current sync trigger options from Rust backend
+        const response = await invoke<ApiResponse<SyncTriggerOptions>>('get_sync_trigger_options');
+        console.log('Sync trigger options loaded:', response);
+
+        if (response.success && response.data) {
+          applySyncTriggerOptions(response.data);
+        } else {
+          showError('Failed to load sync trigger options');
+        }
+      } catch (error) {
+        console.error('Failed to load sync trigger options:', error);
+        showError('Failed to load sync trigger options');
+      }
+
+      // Setup event listeners
+      setupEventListeners();
+    });
+
+    // Apply sync trigger options to UI
+    function applySyncTriggerOptions(options: SyncTriggerOptions) {
+      (document.getElementById('onBookmarkEnabled') as HTMLInputElement).checked = options.onBookmarkEnabled;
+      (document.getElementById('onBookmarkTriggerAction') as HTMLSelectElement).value = options.onBookmarkTriggerAction;
+
+      // Trigger items - we'll store them as checked state
+      const triggerItems = options.onBookmarkTriggerItems;
+      // Note: We need to set the checkboxes based on the stored items
+      // This is a simplified version - full implementation would need
+      // dynamic checkbox creation based on stored data
+
+      (document.getElementById('onChapterReadEnabled') as HTMLInputElement).checked = options.onChapterReadEnabled;
+      (document.getElementById('onChapterReadTriggerAction') as HTMLSelectElement).value = options.onChapterReadTriggerAction;
+      (document.getElementById('onChapterReadDelay') as HTMLInputElement).value = String(options.onChapterReadDelay);
+    }
+
+    // Collect current UI state into a typed settings object
+    function collectSyncTriggerOptions(): SyncTriggerOptions {
+      const triggerItems: string[] = [];
+      document.querySelectorAll('.trigger-checkbox:checked').forEach(cb => {
+        triggerItems.push((cb as HTMLInputElement).value);
+      });
+
+      // Determine if it's chapters-only, volumes-only, or both
+      let triggerItemString = 'chapter';
+      if (triggerItems.includes('volume')) {
+        triggerItemString = triggerItems.length > 1 ? 'both' : 'volume';
+      }
+
+      return {
+        onBookmarkEnabled: (document.getElementById('onBookmarkEnabled') as HTMLInputElement).checked,
+        onBookmarkTriggerAction: (document.getElementById('onBookmarkTriggerAction') as HTMLSelectElement).value as SyncTriggerOptions['onBookmarkTriggerAction'],
+        onBookmarkTriggerItems: triggerItemString as SyncTriggerOptions['onBookmarkTriggerItems'],
+        onChapterReadEnabled: (document.getElementById('onChapterReadEnabled') as HTMLInputElement).checked,
+        onChapterReadTriggerAction: (document.getElementById('onChapterReadTriggerAction') as HTMLSelectElement).value as SyncTriggerOptions['onChapterReadTriggerAction'],
+        onChapterReadDelay: parseInt((document.getElementById('onChapterReadDelay') as HTMLInputElement).value, 10)
+      };
+    }
+
+    // Setup event listeners
+    function setupEventListeners() {
+      // Back button
+      const backBtn = document.getElementById('backBtn');
+      backBtn.addEventListener('click', () => {
+        console.log('Back to home');
+      });
+
+      // Save sync trigger options when form changes
+      async function saveSyncTriggerOptions() {
+        const options = collectSyncTriggerOptions();
+
+        try {
+          const response = await invoke<ApiResponse<void>>('save_sync_trigger_options', { options });
+          if (response.success) {
+            console.log('Sync trigger options saved');
+          } else {
+            showError('Failed to save sync trigger options');
+          }
+        } catch (error) {
+          console.error('Failed to save sync trigger options:', error);
+          showError('Failed to save sync trigger options');
+        }
+      }
+
+      // On-bookmark enabled change
+      (document.getElementById('onBookmarkEnabled') as HTMLInputElement).addEventListener('change', saveSyncTriggerOptions);
+
+      // On-bookmark trigger action change
+      (document.getElementById('onBookmarkTriggerAction') as HTMLSelectElement).addEventListener('change', saveSyncTriggerOptions);
+
+      // Trigger checkboxes
+      document.querySelectorAll('.trigger-checkbox').forEach(cb => {
+        cb.addEventListener('change', saveSyncTriggerOptions);
+      });
+
+      // On-chapter read enabled change
+      (document.getElementById('onChapterReadEnabled') as HTMLInputElement).addEventListener('change', saveSyncTriggerOptions);
+
+      // On-chapter read trigger action change
+      (document.getElementById('onChapterReadTriggerAction') as HTMLSelectElement).addEventListener('change', saveSyncTriggerOptions);
+
+      // On-chapter read delay change
+      (document.getElementById('onChapterReadDelay') as HTMLInputElement).addEventListener('change', saveSyncTriggerOptions);
+    }
+
+    // Show error message
+    function showError(message: string) {
+      const mainContent = document.getElementById('mainContent');
+      mainContent.innerHTML = `<div class="card" style="padding: 24px; text-align: center;">
+        <div style="font-size: 48px; margin-bottom: 16px;">⚠️</div>
+        <h3>Error</h3>
+        <p>${message}</p>
+      </div>`;
+    }
+  </script>
+</body>
+</html>

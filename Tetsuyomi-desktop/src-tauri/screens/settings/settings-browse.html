@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tetsuyomi - Settings > Browse</title>
+  <link rel="stylesheet" href="/tauri/css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top App Bar -->
+    <header class="top-nav">
+      <button class="btn btn-secondary" id="backBtn" style="width: 40px; padding: 4px;">←</button>
+      <div class="title">Browse</div>
+      <div style="width: 40px;"></div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content" id="mainContent">
+      <div class="card" style="padding: 24px;">
+        <h2 style="font-size: 20px; margin-bottom: 16px;">Webtoon Auto-Detect</h2>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Auto-detect webtoon format:</div>
+          <label style="display: flex; align-items: center; gap: 8px;">
+            <input type="checkbox" id="webtoonAutoDetect" checked>
+            Enabled
+          </label>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Minimum chapters per series:</div>
+          <input type="number" id="minChapters" value="5" min="1" max="50" style="width: 80px;">
+        </div>
+
+        <hr style="margin: 24px 0; border: none; border-top: 1px solid var(--md-sys-color-surface-variant);">
+
+        <h2 style="font-size: 20px; margin-bottom: 16px;">Feed Settings</h2>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Max concurrent feeds:</div>
+          <select id="maxConcurrentFeeds" style="padding: 8px 12px; background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); border: 1px solid var(--md-sys-color-surface); border-radius: 4px; cursor: pointer;">
+            <option value="2">2</option>
+            <option value="4" selected>4</option>
+            <option value="6">6</option>
+            <option value="8">8</option>
+          </select>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Feed refresh interval (minutes):</div>
+          <input type="number" id="feedRefreshInterval" value="30" min="5" max="1440" style="width: 80px;">
+        </div>
+
+        <hr style="margin: 24px 0; border: none; border-top: 1px solid var(--md-sys-color-surface-variant);">
+
+        <h2 style="font-size: 20px; margin-bottom: 16px;">Source Discovery</h2>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Scan extensions directory at startup:</div>
+          <label style="display: flex; align-items: center; gap: 8px;">
+            <input type="checkbox" id="scanAtStartup" checked>
+            Enabled
+          </label>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Max extensions to load:</div>
+          <input type="number" id="maxExtensions" value="50" min="1" max="200" style="width: 80px;">
+        </div>
+
+        <div style="margin-bottom: 24px;">
+          <button class="btn" id="scanNowBtn" style="width: 100%;">
+            Scan Now
+          </button>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module">
+    import { invoke } from '@tauri/api/tauri';
+
+    // API response types
+    export type ApiResponse<T> = {
+      success: boolean;
+      data?: T;
+      error?: string;
+    };
+
+    // Browse settings shape matching the Rust backend
+    export type BrowseSettings = {
+      webtoonAutoDetect: boolean;
+      minChapters: number;
+      maxConcurrentFeeds: number;
+      feedRefreshInterval: number;
+      scanAtStartup: boolean;
+      maxExtensions: number;
+    };
+
+    // Initialize on DOMContentLoaded
+    document.addEventListener('DOMContentLoaded', async () => {
+      try {
+        // Load current browse settings from Rust backend
+        const response = await invoke<ApiResponse<BrowseSettings>>('get_browse_settings');
+        console.log('Browse settings loaded:', response);
+
+        if (response.success && response.data) {
+          applySettings(response.data);
+        } else {
+          showError('Failed to load settings');
+        }
+      } catch (error) {
+        console.error('Failed to load browse settings:', error);
+        showError('Failed to load settings');
+      }
+
+      // Setup event listeners
+      setupEventListeners();
+    });
+
+    // Apply settings to UI
+    function applySettings(settings: BrowseSettings) {
+      // Set checkboxes
+      (document.getElementById('webtoonAutoDetect') as HTMLInputElement).checked = settings.webtoonAutoDetect;
+      (document.getElementById('scanAtStartup') as HTMLInputElement).checked = settings.scanAtStartup;
+
+      // Set number inputs
+      (document.getElementById('minChapters') as HTMLInputElement).value = String(settings.minChapters);
+      (document.getElementById('feedRefreshInterval') as HTMLInputElement).value = String(settings.feedRefreshInterval);
+      (document.getElementById('maxExtensions') as HTMLInputElement).value = String(settings.maxExtensions);
+
+      // Set select
+      (document.getElementById('maxConcurrentFeeds') as HTMLSelectElement).value = String(settings.maxConcurrentFeeds);
+    }
+
+    // Collect current UI state into a typed settings object
+    function collectSettings(): BrowseSettings {
+      return {
+        webtoonAutoDetect: (document.getElementById('webtoonAutoDetect') as HTMLInputElement).checked,
+        minChapters: parseInt((document.getElementById('minChapters') as HTMLInputElement).value, 10),
+        maxConcurrentFeeds: parseInt((document.getElementById('maxConcurrentFeeds') as HTMLSelectElement).value, 10),
+        feedRefreshInterval: parseInt((document.getElementById('feedRefreshInterval') as HTMLInputElement).value, 10),
+        scanAtStartup: (document.getElementById('scanAtStartup') as HTMLInputElement).checked,
+        maxExtensions: parseInt((document.getElementById('maxExtensions') as HTMLInputElement).value, 10)
+      };
+    }
+
+    // Setup event listeners
+    function setupEventListeners() {
+      // Back button
+      const backBtn = document.getElementById('backBtn');
+      backBtn.addEventListener('click', () => {
+        console.log('Back to home');
+      });
+
+      // Save settings when form changes
+      async function saveSettings() {
+        const settings = collectSettings();
+
+        try {
+          const response = await invoke<ApiResponse<void>>('save_browse_settings', { settings });
+          if (response.success) {
+            console.log('Browse settings saved');
+          } else {
+            showError('Failed to save settings');
+          }
+        } catch (error) {
+          console.error('Failed to save settings:', error);
+          showError('Failed to save settings');
+        }
+      }
+
+      // Save on input change
+      const inputIds = [
+        'webtoonAutoDetect',
+        'minChapters',
+        'maxConcurrentFeeds',
+        'feedRefreshInterval',
+        'scanAtStartup',
+        'maxExtensions'
+      ];
+
+      inputIds.forEach(id => {
+        const input = document.getElementById(id);
+        input.addEventListener('change', saveSettings);
+      });
+
+      // Scan now button
+      const scanNowBtn = document.getElementById('scanNowBtn');
+      scanNowBtn.addEventListener('click', async () => {
+        scanNowBtn.disabled = true;
+        scanNowBtn.textContent = 'Scanning...';
+        try {
+          const response = await invoke<ApiResponse<void>>('scan_extensions_now');
+          if (response.success) {
+            console.log('Extension scan completed');
+            scanNowBtn.textContent = 'Scan Complete';
+          } else {
+            showError('Scan failed');
+            scanNowBtn.textContent = 'Scan Now';
+          }
+        } catch (error) {
+          console.error('Scan failed:', error);
+          showError('Scan failed');
+          scanNowBtn.textContent = 'Scan Now';
+        } finally {
+          scanNowBtn.disabled = false;
+        }
+      });
+
+      // Save all settings on page unload
+      window.addEventListener('beforeunload', saveSettings);
+    }
+
+    // Show error message
+    function showError(message: string) {
+      const mainContent = document.getElementById('mainContent');
+      mainContent.innerHTML = `<div class="card" style="padding: 24px; text-align: center;">
+        <div style="font-size: 48px; margin-bottom: 16px;">⚠️</div>
+        <h3>Error</h3>
+        <p>${message}</p>
+      </div>`;
+    }
+  </script>
+</body>
+</html>

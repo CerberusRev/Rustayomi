@@ -3,7 +3,7 @@ name: Android APK
 on:
   push:
     paths:
-      - 'Rustayomi-android/**'
+      - 'Tetsuyomi-android/**'
       - '.github/workflows/android-apk.yml'
   workflow_dispatch:
 
@@ -16,7 +16,7 @@ jobs:
     timeout-minutes: 40
     defaults:
       run:
-        working-directory: Rustayomi-android
+        working-directory: Tetsuyomi-android
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -49,12 +49,12 @@ jobs:
           apk=$(find src-tauri/gen/android/app/build/outputs/apk -type f -name '*debug.apk' -print -quit)
           test -n "$apk"
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk"
-          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | tee /tmp/rustayomi-apk-badging
-          grep -F "package: name='com.rustayomi.android'" /tmp/rustayomi-apk-badging
-          grep -Fx "native-code: 'arm64-v8a'" /tmp/rustayomi-apk-badging
-          cp "$apk" Rustayomi-android-arm64-debug.apk
+          "$ANDROID_HOME/build-tools/36.0.0/aapt" dump badging "$apk" | tee /tmp/tetsuyomi-apk-badging
+          grep -F "package: name='com.tetsuyomi.android'" /tmp/tetsuyomi-apk-badging
+          grep -Fx "native-code: 'arm64-v8a'" /tmp/tetsuyomi-apk-badging
+          cp "$apk" Tetsuyomi-android-arm64-debug.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Rustayomi-android-arm64-debug
-          path: Rustayomi-android/Rustayomi-android-arm64-debug.apk
+          name: Tetsuyomi-android-arm64-debug
+          path: Tetsuyomi-android/Tetsuyomi-android-arm64-debug.apk
           if-no-files-found: error

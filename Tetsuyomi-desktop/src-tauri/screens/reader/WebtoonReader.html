@@ -1,0 +1,746 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tetsuyomi - Webtoon Reader</title>
+  <link rel="stylesheet" href="/tauri/css/style.css">
+  <style>
+    /* WebtoonReader - Vertical scroll with margins, double-tap zoom - Material Design 3 Dark Theme */
+    :root {
+      --md-sys-color-on-primary: #ffffff;
+      --md-sys-color-scrim: rgba(0, 0, 0, 0.6);
+    }
+
+    body {
+      margin: 0;
+      overflow: auto;
+      background-color: #000000;
+      user-select: none;
+    }
+
+    #root {
+      width: 100vw;
+      height: 100vh;
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .webtoon-stage {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background-color: #000000;
+      touch-action: pan-y;
+      gap: 4px;
+    }
+
+    .page {
+      flex: 0 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background-color: var(--md-sys-color-surface);
+      border-radius: 4px;
+      margin: 4px 0;
+    }
+
+    .page img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      background-color: #000;
+    }
+
+    /* Webtoon left/right margins (horizontal padding) */
+    .webtoon-stage.rtl .page {
+      margin-left: var(--webtoon-side-padding, 0px);
+      margin-right: 0;
+    }
+
+    .webtoon-stage.ltr .page {
+      margin-left: 0;
+      margin-right: var(--webtoon-side-padding, 0px);
+    }
+
+    /* Double-tap feedback */
+    .page.double-tap { animation: pulse 0.2s ease; }
+
+    @keyframes pulse {
+      0% { transform: scale(1); }
+      50% { transform: scale(1.02); }
+      100% { transform: scale(1); }
+    }
+
+    /* Auto-scroll controls */
+    .auto-scroll-controls {
+      position: absolute;
+      bottom: 80px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 24px;
+      background-color: var(--md-sys-color-scrim);
+      color: var(--md-sys-color-on-surface);
+      font-size: 13px;
+      z-index: 20;
+    }
+
+    .auto-scroll-controls.hidden { display: none; }
+
+    .auto-scroll-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px 10px;
+      border: none;
+      border-radius: 4px;
+      background: transparent;
+      color: var(--md-sys-color-on-surface);
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    .auto-scroll-btn:hover { background-color: rgba(255,255,255,0.08); }
+
+    .auto-scroll-btn.active { background-color: var(--md-sys-color-secondary); color: #000000; }
+
+    /* Tap zones */
+    .tap-zone {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 20%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    .tap-zone.zone-left { left: 0; }
+    .tap-zone.zone-right { right: 0; }
+
+    .tap-zone.zone-left:hover { background: linear-gradient(to right, rgba(255,255,255,0.06), transparent); }
+    .tap-zone.zone-right:hover { background: linear-gradient(to left, rgba(255,255,255,0.06), transparent); }
+
+    .tap-zone-center {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: 20%;
+      right: 20%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: default;
+    }
+
+    /* Page indicator */
+    .page-indicator {
+      position: fixed;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      padding: 4px 14px;
+      border-radius: 16px;
+      background-color: var(--md-sys-color-scrim);
+      color: var(--md-sys-color-on-surface);
+      font-size: 13px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* Mode selector */
+    .mode-selector {
+      position: fixed;
+      bottom: 44px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 30;
+      display: flex;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: 24px;
+      background-color: var(--md-sys-color-scrim);
+    }
+
+    .mode-selector.hidden { opacity: 0; pointer-events: none; }
+
+    .mode-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 14px;
+      border: 1px solid var(--md-sys-color-on-surface-variant);
+      border-radius: 20px;
+      background: transparent;
+      color: var(--md-sys-color-on-surface);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: background-color 0.15s;
+    }
+
+    .mode-chip:hover { background-color: rgba(255,255,255,0.08); }
+
+    .mode-chip.active { background-color: var(--md-sys-color-secondary); color: #000000; }
+
+    /* Loading overlay */
+    .loading-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background-color: #000000;
+      color: var(--md-sys-color-on-surface-variant);
+      z-index: 40;
+    }
+
+    .spinner {
+      width: 36px;
+      height: 36px;
+      border: 3px solid var(--md-sys-color-surface-variant);
+      border-top-color: var(--md-sys-color-secondary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    /* Error overlay */
+    .error-overlay {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      background-color: var(--md-sys-color-background);
+      color: var(--md-sys-color-error);
+      z-index: 40;
+    }
+  </style>
+</head>
+<body>
+  <div id="root">
+    <div class="webtoon-stage" id="webtoonStage">
+      <div class="page" id="page1"><img id="pageImg1" alt="Page 1" draggable="false"></div>
+      <div class="page" id="page2"><img id="pageImg2" alt="Page 2" draggable="false"></div>
+      <div class="page" id="page3"><img id="pageImg3" alt="Page 3" draggable="false"></div>
+      <div class="page" id="page4"><img id="pageImg4" alt="Page 4" draggable="false"></div>
+    </div>
+
+    <!-- Tap zones -->
+    <div class="tap-zone zone-left" id="tapZoneLeft"></div>
+    <div class="tap-zone-center" id="tapZoneCenter"></div>
+    <div class="tap-zone zone-right" id="tapZoneRight"></div>
+
+    <!-- Auto-scroll controls -->
+    <div class="auto-scroll-controls" id="autoScrollControls">
+      <button class="auto-scroll-btn" data-speed="slow">Slow</button>
+      <button class="auto-scroll-btn" data-speed="medium">Medium</button>
+      <button class="auto-scroll-btn" data-speed="fast">Fast</button>
+      <button class="auto-scroll-btn toggle-btn" data-toggle="pause">Pause</button>
+    </div>
+
+    <!-- Mode selector -->
+    <div class="mode-selector" id="modeSelector">
+      <button class="mode-chip" data-mode="single">Single</button>
+      <button class="mode-chip" data-mode="continuous">Continuous</button>
+      <button class="mode-chip" data-mode="webtoon">Webtoon</button>
+    </div>
+
+    <!-- Page indicator -->
+    <div class="page-indicator" id="pageIndicator">1 / 0</div>
+
+    <!-- Loading overlay -->
+    <div class="loading-overlay" id="loadingOverlay">
+      <div class="spinner"></div>
+      <div>Loading pages...</div>
+    </div>
+
+    <!-- Error overlay -->
+    <div class="error-overlay hidden" id="errorOverlay">
+      <div style="font-size: 40px;">&#9888;</div>
+      <div id="errorMessage">Failed to load pages.</div>
+      <button class="btn" id="retryBtn">Retry</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { invoke } from '@tauri/api/tauri';
+
+    // ---- Typed invoke stubs ----
+    type ReaderMode = 'single' | 'continuous' | 'webtoon';
+    type ReadingDirection = 'ltr' | 'rtl';
+
+    type Page = {
+      number: number;
+      image_url: string;
+      with_disk_cache: boolean;
+    };
+
+    type ReaderSettings = {
+      mode: ReaderMode;
+      direction: ReadingDirection;
+      autoScrollEnabled: boolean;
+      autoScrollSpeed: number;
+      autoScrollStartDelay: number;
+      webtoonSidePadding: number;
+      webtoonPageGap: number;
+    };
+
+    type ApiResponse<T> = {
+      success: boolean;
+      data?: T;
+      error?: string;
+    };
+
+    async function getChapterPages(chapterId: number): Promise<ApiResponse<Page[]>> {
+      return invoke<ApiResponse<Page[]>>('get_chapter_pages', { chapterId });
+    }
+    async function savePageProgress(
+      mangaId: number,
+      chapterId: number,
+      page: number,
+    ): Promise<ApiResponse<null>> {
+      return invoke<ApiResponse<null>>('save_page_progress', { mangaId, chapterId, page });
+    }
+    async function getReaderSettings(): Promise<ApiResponse<ReaderSettings>> {
+      return invoke<ApiResponse<ReaderSettings>>('get_reader_settings');
+    }
+    async function saveReaderSettings(settings: ReaderSettings): Promise<ApiResponse<null>> {
+      return invoke<ApiResponse<null>>('save_reader_settings', { settings });
+    }
+
+    // ---- Reader state ----
+    type MachineState =
+      | { kind: 'idle' }
+      | { kind: 'loading' }
+      | { kind: 'ready'; pages: Page[] }
+      | { kind: 'error'; message: string };
+
+    type WebtoonState = {
+      state: MachineState;
+      mode: ReaderMode;
+      direction: ReadingDirection;
+      autoScrollEnabled: boolean;
+      autoScrollInterval: ReturnType<typeof setInterval> | null;
+      autoScrollSpeed: number;
+      autoScrollAccumulated: number;
+      chromeVisible: boolean;
+      settings: ReaderSettings;
+      sidePadding: number; // webtoon left/right margin size
+    };
+
+    const params = new URLSearchParams(window.location.search);
+    const mangaId: number = Number(params.get('mangaId') ?? '0');
+    const chapterId: number = Number(params.get('chapterId') ?? '0');
+
+    // Initialize with persisted settings (then override from backend)
+    const defaultSettings: ReaderSettings = {
+      mode: 'webtoon',
+      direction: 'ltr',
+      autoScrollEnabled: false,
+      autoScrollSpeed: 50,
+      autoScrollStartDelay: 2000,
+      webtoonSidePadding: 20,
+      webtoonPageGap: 10,
+    };
+
+    const state: WebtoonState = {
+      state: { kind: 'idle' },
+      mode: 'webtoon',
+      direction: 'ltr',
+      autoScrollEnabled: false,
+      autoScrollInterval: null,
+      autoScrollSpeed: defaultSettings.autoScrollSpeed,
+      autoScrollAccumulated: 0,
+      chromeVisible: true,
+      settings: defaultSettings,
+      sidePadding: defaultSettings.webtoonSidePadding,
+    };
+
+    // DOM refs
+    const stage = document.getElementById('webtoonStage') as HTMLElement;
+    const img1 = document.getElementById('pageImg1') as HTMLImageElement;
+    const img2 = document.getElementById('pageImg2') as HTMLImageElement;
+    const img3 = document.getElementById('pageImg3') as HTMLImageElement;
+    const img4 = document.getElementById('pageImg4') as HTMLImageElement;
+    const loadingOverlay = document.getElementById('loadingOverlay') as HTMLElement;
+    const errorOverlay = document.getElementById('errorOverlay') as HTMLElement;
+    const errorMessage = document.getElementById('errorMessage') as HTMLElement;
+    const tapZoneLeft = document.getElementById('tapZoneLeft') as HTMLElement;
+    const tapZoneCenter = document.getElementById('tapZoneCenter') as HTMLElement;
+    const tapZoneRight = document.getElementById('tapZoneRight') as HTMLElement;
+    const autoScrollControls = document.getElementById('autoScrollControls') as HTMLElement;
+    const pageIndicator = document.getElementById('pageIndicator') as HTMLElement;
+    const modeSelector = document.getElementById('modeSelector') as HTMLElement;
+    const closeBtn = document.getElementById('closeBtn') as HTMLButtonElement;
+    const stageElem = stage;
+
+    // ---- Transition function ----
+
+    function transition(next: MachineState): void {
+      const previous = state.state;
+      state.state = next;
+      render(previous);
+    }
+
+    // ---- Rendering ----
+
+    function render(previous: MachineState): void {
+      const s = state.state;
+
+      loadingOverlay.classList.toggle('hidden', s.kind !== 'loading');
+      errorOverlay.classList.toggle('hidden', s.kind !== 'error');
+      if (s.kind === 'error') {
+        errorMessage.textContent = s.message;
+      }
+
+      // Directional layout class for text direction
+      stage.classList.toggle('rtl', state.direction === 'rtl');
+
+      if (s.kind === 'ready' || previous.kind === 'ready') {
+        const pages: Page[] = (s as { kind: 'ready'; pages: Page[] }).pages ?? [];
+
+        // Render 4 pages visible at once for webtoon scroll effect
+        const page1 = pages.length > 0 ? pages[0] : null;
+        const page2 = pages.length > 1 ? pages[1] : null;
+        const page3 = pages.length > 2 ? pages[2] : null;
+        const page4 = pages.length > 3 ? pages[3] : null;
+
+        if (page1) {
+          img1.src = page1.image_url;
+          img1.alt = `Page ${page1.number}`;
+          img1.classList.toggle('double-tap', false);
+        }
+        if (page2) {
+          img2.src = page2.image_url;
+          img2.alt = `Page ${page2.number}`;
+          img2.classList.toggle('double-tap', false);
+        }
+        if (page3) {
+          img3.src = page3.image_url;
+          img3.alt = `Page ${page3.number}`;
+          img3.classList.toggle('double-tap', false);
+        }
+        if (page4) {
+          img4.src = page4.image_url;
+          img4.alt = `Page ${page4.number}`;
+          img4.classList.toggle('double-tap', false);
+        }
+
+        pageIndicator.textContent = `${pages.length > 0 ? 1 : 0} / ${pages.length}`;
+
+        // Auto-scroll
+        if (state.autoScrollEnabled && s.kind === 'ready') {
+          startAutoScroll();
+        } else {
+          stopAutoScroll();
+        }
+
+        // Tap highlight
+        stage.style.removeProperty('--zone-gradient-side');
+      }
+    }
+
+    // ---- Auto-scroll ----
+    let accumulatedDelta: number = 0;
+    const scrollDebounceMs = 16; // ~60fps
+
+    function startAutoScroll(): void {
+      stopAutoScroll();
+      if (!state.autoScrollEnabled) return;
+
+      state.autoScrollAccumulated = 0;
+      state.autoScrollInterval = setInterval(() => {
+        accumulatedDelta += state.autoScrollSpeed;
+        stage.scrollTop += state.autoScrollSpeed;
+        state.autoScrollAccumulated += state.autoScrollSpeed;
+      }, scrollDebounceMs);
+    }
+
+    function stopAutoScroll(): void {
+      if (state.autoScrollInterval) {
+        clearInterval(state.autoScrollInterval);
+        state.autoScrollInterval = null;
+      }
+    }
+
+    // ---- Actions ----
+
+    function goToPageIndex(index: number): void {
+      const pages: Page[] = (state.state as { kind: 'ready'; pages: Page[] }).pages ?? [];
+      if (index >= 0 && index < pages.length) {
+        pageIndicator.textContent = `${index + 1} / ${pages.length}`;
+      }
+    }
+
+    // In webtoon mode: Next scrolls down one page height (later content).
+    // Previous scrolls up one page height (earlier content).
+    function turnNext(): void {
+      stage.scrollTop = stage.scrollTop + stage.clientHeight;
+    }
+
+    function turnPrevious(): void {
+      stage.scrollTop = Math.max(0, stage.scrollTop - stage.clientHeight);
+    }
+
+    function toggleChrome(): void {
+      state.chromeVisible = !state.chromeVisible;
+      render(state.state);
+    }
+
+    function setMode(mode: ReaderMode): void {
+      state.mode = mode;
+      state.settings.mode = mode;
+      void saveReaderSettings(state.settings).catch((err) => {
+        console.error('Failed to save settings:', err);
+      });
+      if (mode === 'single') {
+        window.location.href = `/tauri/screens/reader/PresentationReader.html?mangaId=${mangaId}&chapterId=${chapterId}`;
+        return;
+      }
+      if (mode === 'continuous') {
+        window.location.href = `/tauri/screens/reader/ContinuousReader.html?mangaId=${mangaId}&chapterId=${chapterId}`;
+        return;
+      }
+      // webtoon stays; just re-render
+      render(state.state);
+    }
+
+    function setAutoScrollEnabled(enabled: boolean): void {
+      state.autoScrollEnabled = enabled;
+      state.settings.autoScrollEnabled = enabled;
+      void saveReaderSettings(state.settings).catch((err) => {
+        console.error('Failed to save settings:', err);
+      });
+      render(state.state);
+    }
+
+    function setSidePadding(padding: number): void {
+      state.sidePadding = padding;
+      state.settings.webtoonSidePadding = padding;
+      void saveReaderSettings(state.settings).catch((err) => {
+        console.error('Failed to save settings:', err);
+      });
+      // Apply margin to page elements
+      const pages = stage.querySelectorAll('.page');
+      pages.forEach((page) => {
+        page.style.marginLeft = padding + 'px';
+        page.style.marginRight = padding + 'px';
+      });
+      render(state.state);
+    }
+
+    function toggleDirection(): void {
+      state.direction = state.direction === 'ltr' ? 'rtl' : 'ltr';
+      state.settings.direction = state.direction;
+      void saveReaderSettings(state.settings).catch((err) => {
+        console.error('Failed to save settings:', err);
+      });
+      pageIndicator.style.direction = state.direction;
+      render(state.state);
+    }
+
+    // ---- Event wiring ----
+
+    // Left 20% = previous page, right 20% = next page
+    function tapZoneAt(clientX: number): 'left' | 'center' | 'right' {
+      const x = clientX / window.innerWidth;
+      if (x < 0.2) return 'left';
+      if (x > 0.8) return 'right';
+      return 'center';
+    }
+
+    function handleTap(clientX: number): void {
+      const zone = tapZoneAt(clientX);
+      if (state.direction === 'rtl') {
+        if (zone === 'left') turnNext();
+        else if (zone === 'right') turnPrevious();
+        else toggleChrome();
+      } else {
+        if (zone === 'left') turnPrevious();
+        else if (zone === 'right') turnNext();
+        else toggleChrome();
+      }
+    }
+
+    let tapTimer: number | null = null;
+
+    function onTapStart(event: PointerEvent): void {
+      if (event.button !== 0 && event.pointerType === 'mouse') return;
+    }
+
+    function onTapEnd(event: PointerEvent): void {
+      if (event.button !== 0 && event.pointerType === 'mouse') return;
+      if (tapTimer !== null) {
+        window.clearTimeout(tapTimer);
+        tapTimer = null;
+        return;
+      }
+      tapTimer = window.setTimeout(() => {
+        tapTimer = null;
+        handleTap(event.clientX);
+      }, 250);
+    }
+
+    tapZoneLeft.addEventListener('pointerdown', onTapStart);
+    tapZoneCenter.addEventListener('pointerdown', onTapStart);
+    tapZoneRight.addEventListener('pointerdown', onTapStart);
+    tapZoneLeft.addEventListener('pointerup', onTapEnd);
+    tapZoneCenter.addEventListener('pointerup', onTapEnd);
+    tapZoneRight.addEventListener('pointerup', onTapEnd);
+
+    // Gradient highlight follows the pointer side
+    stage.addEventListener('pointermove', (event: PointerEvent) => {
+      const side = tapZoneAt(event.clientX) === 'left' ? 'right' : 'left';
+      stage.style.setProperty('--zone-gradient-side', side);
+    });
+
+    // Keyboard navigation
+    window.addEventListener('keydown', (event: KeyboardEvent) => {
+      switch (event.key) {
+        case 'ArrowUp':
+          turnPrevious();
+          break;
+        case 'ArrowDown':
+          turnNext();
+          break;
+        case 'ArrowLeft':
+          if (state.direction === 'rtl') turnNext();
+          else turnPrevious();
+          break;
+        case 'ArrowRight':
+          if (state.direction === 'rtl') turnPrevious();
+          else turnNext();
+          break;
+        case ' ':
+          turnNext();
+          break;
+        case 'Escape':
+          toggleChrome();
+          break;
+      }
+    });
+
+    // Auto-scroll buttons
+    autoScrollControls.querySelectorAll('.auto-scroll-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const speed = (btn as HTMLElement).dataset.speed as 'slow' | 'medium' | 'fast';
+        const toggle = (btn as HTMLElement).dataset.toggle === 'pause';
+
+        if (toggle) {
+          state.autoScrollEnabled = !state.autoScrollEnabled;
+          setAutoScrollEnabled(state.autoScrollEnabled);
+          btn.classList.toggle('active', state.autoScrollEnabled);
+          return;
+        }
+
+        const speeds: Record<'slow' | 'medium' | 'fast', number> = {
+          slow: 30,
+          medium: 50,
+          fast: 70,
+        };
+        state.autoScrollSpeed = speeds[speed] ?? 50;
+        state.settings.autoScrollSpeed = state.autoScrollSpeed;
+        void saveReaderSettings(state.settings).catch((err) => {
+          console.error('Failed to save settings:', err);
+        });
+        autoScrollControls.querySelectorAll('.auto-scroll-btn').forEach((b) => {
+          b.classList.toggle('active', b === btn);
+        });
+      });
+    });
+
+    // Mode selector
+    modeSelector.querySelectorAll('.mode-chip').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        setMode((chip as HTMLElement).dataset.mode as ReaderMode);
+      });
+    });
+
+    // Direction toggle
+    document.getElementById('directionBtn')?.addEventListener('click', toggleDirection);
+
+    // Side padding controls
+    // In a full app these would be in a settings UI; here we expose a quick demo
+    document.getElementById('padding20')?.addEventListener('click', () => setSidePadding(20));
+    document.getElementById('padding40')?.addEventListener('click', () => setSidePadding(40));
+
+    // Close reader
+    closeBtn?.addEventListener('click', () => {
+      window.history.back();
+    });
+
+    // Retry after error
+    document.getElementById('retryBtn')?.addEventListener('click', () => {
+      void loadChapter();
+    });
+
+    // ---- Asynchronous chapter loading ----
+
+    async function loadChapter(): Promise<void> {
+      transition({ kind: 'loading' });
+      try {
+        // Reader settings are authoritative for mode + direction
+        const settingsResponse = await getReaderSettings();
+        if (settingsResponse.success && settingsResponse.data) {
+          state.settings = settingsResponse.data;
+          state.mode = settingsResponse.data.mode;
+          state.direction = settingsResponse.data.direction;
+          state.sidePadding = settingsResponse.data.webtoonSidePadding;
+        }
+
+        // Apply side padding on first render
+        setSidePadding(state.sidePadding);
+
+        const response = await getChapterPages(chapterId);
+        if (!response.success || !response.data) {
+          transition({
+            kind: 'error',
+            message: response.error ?? 'Failed to load pages.',
+          });
+          return;
+        }
+
+        const pages = response.data.slice().sort((a, b) => a.number - b.number);
+        if (pages.length === 0) {
+          transition({ kind: 'error', message: 'This chapter has no pages.' });
+          return;
+        }
+
+        state.state = { kind: 'ready', pages };
+        render({ kind: 'idle' });
+        // Initialize auto-scroll in webtoon mode
+        if (state.mode === 'webtoon' && state.autoScrollEnabled) {
+          startAutoScroll();
+        }
+        pageIndicator.textContent = `1 / ${pages.length}`;
+      } catch (err) {
+        console.error('Failed to load chapter:', err);
+        transition({ kind: 'error', message: String(err) });
+      }
+    }
+
+    // Initialize
+    document.addEventListener('DOMContentLoaded', () => {
+      void loadChapter();
+    });
+  </script>
+</body>
+</html>

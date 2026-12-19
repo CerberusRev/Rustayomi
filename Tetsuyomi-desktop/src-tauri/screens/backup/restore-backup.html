@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tetsuyomi - Restore Backup</title>
+  <link rel="stylesheet" href="/tauri/css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top App Bar -->
+    <header class="top-nav">
+      <button class="btn btn-secondary" id="backBtn" style="width: 40px; padding: 4px;">←</button>
+      <div class="title">Restore backup</div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content" id="mainContent">
+      <!-- File Picker Card -->
+      <div class="card" style="padding: 24px; margin-bottom: 24px;">
+        <div style="font-size: 16px; font-weight: 500; margin-bottom: 16px;">Choose backup file</div>
+
+        <button class="btn" id="chooseBackupBtn" style="width: 100%; margin-bottom: 8px;">
+          Choose backup file
+        </button>
+        <div id="selectedBackupFile" style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-top: 8px; word-break: break-all; min-height: 16px;">No file selected</div>
+
+        <div style="margin-top: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Restore options</div>
+
+          <div class="settings-row">
+            <span class="label"><input type="checkbox" id="restoreIncludeManga" checked> Include manga</span>
+          </div>
+
+          <div class="settings-row">
+            <span class="label"><input type="checkbox" id="restoreIncludeChapters" checked> Include chapters</span>
+          </div>
+
+          <div class="settings-row">
+            <span class="label"><input type="checkbox" id="restoreIncludeCategories" checked> Include categories</span>
+          </div>
+
+          <div class="settings-row">
+            <span class="label"><input type="checkbox" id="restoreIncludeTracking" checked> Include tracking</span>
+          </div>
+
+          <div class="settings-row">
+            <span class="label"><input type="checkbox" id="restoreIncludeHistory" checked> Include history</span>
+          </div>
+
+          <div class="settings-row">
+            <span class="label"><input type="checkbox" id="restoreIncludeSources" checked> Include sources</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Warning Banner -->
+      <div class="card" style="border-left: 4px solid var(--md-sys-color-error); background: rgba(244, 67, 54, 0.1); padding: 16px; margin-bottom: 24px;">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <span style="color: var(--md-sys-color-error); font-weight: 500;">⚠️</span>
+          <span style="color: var(--md-sys-color-on-surface); font-size: 14px;">Restoring will overwrite library data</span>
+        </div>
+      </div>
+
+      <!-- Action Button -->
+      <div style="padding: 24px;">
+        <button class="btn" id="restoreBackupBtn" style="width: 100%;">
+          Restore
+          <span id="restoreBackupProgress" style="display: none; margin-left: 8px; animation: pulse 1.5s infinite;">↻</span>
+        </button>
+      </div>
+    </main>
+
+    <!-- Success Card (initially hidden) -->
+    <div id="restoreSuccessCard" class="card" style="position: absolute; top: 0; left: 0; right: 0; bottom: 0; background: var(--md-sys-color-surface); border: 1px solid var(--md-sys-color-surface-variant); border-radius: 4px; padding: 24px; display: none; flex-direction: column; align-items: center; justify-content: center;">
+      <div style="width: 48px; height: 48px; background: var(--md-sys-color-primary); border-radius: 50%; display: flex; align-items: center; justify-content: center; margin-bottom: 16px;">✓</div>
+      <div style="text-align: center;">
+        <div style="font-size: 18px; font-weight: 500; margin-bottom: 8px;">Restore complete</div>
+        <div id="restoreEntryCount" style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 16px; word-break: break-all;">42 entries restored</div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    // Mock fallback for window.__TAURI__ not being defined
+    if (window.__TAURI__ === undefined) {
+      window.__TAURI__ = {
+        core: {
+          invoke: async (command, opts = {}) => {
+            if (command === 'create_backup') {
+              return {
+                success: true,
+                data: { path: '/home/user/Tetsuyomi/backups/backup_tetsuyomi_20240101_120000.json' }
+              };
+            }
+            if (command === 'pick_backup_file') {
+              return {
+                success: true,
+                data: { path: '/home/user/Tetsuyomi/backups/backup.json' }
+              };
+            }
+            if (command === 'restore_backup') {
+              return {
+                success: true,
+                data: { restored: 42 }
+              };
+            }
+            if (command === 'clear_database') {
+              return { success: true };
+            }
+            return { success: false, error: 'unknown command' };
+          }
+        }
+      };
+    }
+
+    import { invoke } from '@tauri/api/tauri';
+
+    // State
+    let selectedBackupPath: string | null = null;
+
+    // Initialize on DOMContentLoaded
+    document.addEventListener('DOMContentLoaded', async () => {
+      setupEventListeners();
+    });
+
+    // Setup event listeners
+    function setupEventListeners() {
+      // Back button
+      const backBtn = document.getElementById('backBtn');
+      backBtn.addEventListener('click', () => {
+        console.log('Back to home');
+      });
+
+      // Choose backup file button
+      const chooseBackupBtn = document.getElementById('chooseBackupBtn');
+      const selectedBackupFile = document.getElementById('selectedBackupFile');
+      const restoreBackupBtn = document.getElementById('restoreBackupBtn');
+      const restoreBackupProgress = document.getElementById('restoreBackupProgress');
+
+      chooseBackupBtn.addEventListener('click', async () => {
+        try {
+          const response = await invoke<ApiResponse<{ path: string }>>('pick_backup_file');
+          if (response.success && response.data) {
+            selectedBackupPath = response.data.path;
+            selectedBackupFile.textContent = selectedBackupPath;
+            restoreBackupBtn.disabled = false;
+          } else {
+            selectedBackupFile.textContent = 'No file selected';
+          }
+        } catch (error) {
+          console.error('File picker failed:', error);
+          selectedBackupFile.textContent = 'Could not open file picker';
+        }
+      });
+
+      // Restore backup button
+      restoreBackupBtn.addEventListener('click', async () => {
+        if (!selectedBackupPath) {
+          console.error('No backup file selected');
+          return;
+        }
+
+        restoreBackupBtn.disabled = true;
+        restoreBackupProgress.style.display = 'inline-block';
+
+        // Collect restore options
+        const restoreIncludeManga = (document.getElementById('restoreIncludeManga') as HTMLInputElement).checked;
+        const restoreIncludeChapters = (document.getElementById('restoreIncludeChapters') as HTMLInputElement).checked;
+        const restoreIncludeCategories = (document.getElementById('restoreIncludeCategories') as HTMLInputElement).checked;
+        const restoreIncludeTracking = (document.getElementById('restoreIncludeTracking') as HTMLInputElement).checked;
+        const restoreIncludeHistory = (document.getElementById('restoreIncludeHistory') as HTMLInputElement).checked;
+        const restoreIncludeSources = (document.getElementById('restoreIncludeSources') as HTMLInputElement).checked;
+
+        try {
+          const response = await invoke<ApiResponse<{ restored: number }>>('restore_backup', {
+            path: selectedBackupPath,
+            includeManga: restoreIncludeManga,
+            includeChapters: restoreIncludeChapters,
+            includeCategories: restoreIncludeCategories,
+            includeTracking: restoreIncludeTracking,
+            includeHistory: restoreIncludeHistory,
+            includeSources: restoreIncludeSources
+          });
+          if (response.success && response.data) {
+            document.getElementById('restoreEntryCount').textContent = `${response.data.restored} entries restored`;
+            restoreBackupBtn.disabled = false;
+            restoreBackupProgress.style.display = 'none';
+            restoreSuccessCard.style.display = 'flex';
+          } else {
+            console.error('Restore failed:', response.error);
+          }
+        } catch (error) {
+          console.error('Restore failed:', error);
+        } finally {
+          restoreBackupBtn.disabled = false;
+          restoreBackupProgress.style.display = 'none';
+        }
+      });
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tetsuyomi - Migration Search</title>
+  <link rel="stylesheet" href="/tauri/css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top App Bar -->
+    <header class="top-nav">
+      <button class="btn btn-secondary" id="backBtn" style="width: 40px; padding: 4px;">←</button>
+      <div class="title" id="mangaTitle">Manga Title</div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content" id="mainContent">
+      <!-- Source Selector -->
+      <section id="sourceSelector" class="source-selector" style="margin: 16px 0; padding: 12px; background: var(--md-sys-color-surface); border-radius: 4px; border: 1px solid var(--md-sys-color-surface-variant);">
+        <div class="source-chip current" data-source-id="1">Current source</div>
+        <div class="source-chip" data-source-id="2">Other source</div>
+        <div class="source-chip" data-source-id="3">Another source</div>
+      </section>
+
+      <!-- Search & Results -->
+      <section id="searchSection">
+        <!-- Search Input -->
+        <div class="search-box" style="margin-bottom: 16px;">
+          <input type="text" id="searchInput" placeholder="Search manga..." style="width: 100%; padding: 8px 12px; background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); border: 1px solid var(--md-sys-color-surface); border-radius: 4px; font-size: 14px; outline: none;">
+        </div>
+
+        <!-- Results Grid -->
+        <div class="grid" id="resultsGrid">
+          <!-- Results rendered here -->
+        </div>
+
+        <!-- Empty State -->
+        <div class="empty-state" id="emptyState" style="margin-top: 32px; display: none;">
+          <div style="font-size: 48px; margin-bottom: 16px;">🔍</div>
+          <h3>No similar manga found</h3>
+          <p>Try a different search term or source.</p>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module">
+    import { invoke } from '@tauri/api/tauri';
+
+    // Mock data fallback when __TAURI__ is undefined
+    const MOCK_MANGA_TITLE = 'One Piece';
+    const MOCK_SEARCH_RESULTS = [
+      { id: 1, title: 'One Piece', thumbnail: 'https://via.placeholder.com/120x180/1e1e1e/b0b0b0?text=One+Piece', source: 'MangaDex', status: 'Ongoing' },
+      { id: 2, title: 'One Piece: Grand Line', thumbnail: 'https://via.placeholder.com/120x180/1e1e1e/b0b0b0?text=Grand+Line', source: 'MangaDex', status: 'Completed' },
+      { id: 3, title: 'One Piece: Ocean', thumbnail: 'https://via.placeholder.com/120x180/1e1e1e/b0b0b0?text=Ocean', source: 'AniManga', status: 'Ongoing' },
+    ];
+
+    // State
+    let currentSourceId = 1;
+    let allResults = [...MOCK_SEARCH_RESULTS];
+
+    // Initialize on DOMContentLoaded
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Check if Tauri API is available
+      const tauriAvailable = typeof window.__TAURI__ !== 'undefined';
+
+      if (tauriAvailable) {
+        try {
+          // Get manga title from backend or route
+          const titleResponse = await invoke('get_manga_title');
+          document.getElementById('mangaTitle').textContent = titleResponse.data?.title || MOCK_MANGA_TITLE;
+          console.log('Manga title loaded from backend');
+        } catch (error) {
+          console.error('Failed to load manga title:', error);
+          document.getElementById('mangaTitle').textContent = MOCK_MANGA_TITLE;
+        }
+      } else {
+        document.getElementById('mangaTitle').textContent = MOCK_MANGA_TITLE;
+      }
+
+      // Setup event listeners
+      setupEventListeners();
+    });
+
+    // Render source chips
+    function renderSourceChips(selectedId) {
+      const chipsContainer = document.querySelector('.source-selector');
+      chipsContainer.innerHTML = `
+        <div class="source-chip ${currentSourceId === 1 ? 'current' : ''}" data-source-id="1">Current source</div>
+        <div class="source-chip ${currentSourceId === 2 ? 'current' : ''}" data-source-id="2">Other source</div>
+        <div class="source-chip ${currentSourceId === 3 ? 'current' : ''}" data-source-id="3">Another source</div>
+      `;
+
+      // Add click handlers
+      chipsContainer.querySelectorAll('.source-chip').forEach(chip => {
+        chip.addEventListener('click', () => {
+          // Remove current class from all
+          chipsContainer.querySelectorAll('.source-chip').forEach(c => c.classList.remove('current'));
+          // Add to clicked
+          chip.classList.add('current');
+          currentSourceId = parseInt(chip.dataset.sourceId);
+          performSearch();
+        });
+      });
+    }
+
+    // Perform search
+    function performSearch() {
+      const query = document.getElementById('searchInput').value.toLowerCase();
+      const filtered = allResults.filter(manga =>
+        manga.title.toLowerCase().includes(query) ||
+        manga.source.toLowerCase().includes(query)
+      );
+
+      renderResults(filtered);
+    }
+
+    // Render results grid
+    function renderResults(results) {
+      const resultsGrid = document.getElementById('resultsGrid');
+      const emptyState = document.getElementById('emptyState');
+
+      if (results.length === 0) {
+        resultsGrid.innerHTML = '';
+        emptyState.style.display = 'block';
+        return;
+      }
+
+      emptyState.style.display = 'none';
+      resultsGrid.innerHTML = results.map(manga => `
+        <div class="card" style="padding: 16px; margin: 8px 0; min-height: 140px;">
+          <div style="width: 100px; height: 150px; background: var(--md-sys-color-surface); border-radius: 4px; margin-bottom: 8px;"></div>
+          <div style="display: flex; flex-direction: column; align-items: center; padding: 8px;">
+            <div style="font-size: 13px; color: var(--md-sys-color-on-surface-variant); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100px;">${manga.title}</div>
+            <div style="font-size: 11px; color: var(--md-sys-color-on-surface-variant); margin-top: 4px;">${manga.source}</div>
+            <div style="margin-top: 4px;">
+              <span class="badge" style="background-color: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary);">Status: ${manga.status}</span>
+            </div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    // Setup event listeners
+    function setupEventListeners() {
+      // Back button
+      const backBtn = document.getElementById('backBtn');
+      backBtn.addEventListener('click', () => {
+        window.history.back();
+      });
+
+      // Search input
+      const searchInput = document.getElementById('searchInput');
+      searchInput.addEventListener('input', (e) => {
+        performSearch();
+      });
+
+      // Initial render
+      renderSourceChips(currentSourceId);
+      performSearch();
+    }
+  </script>
+</body>
+</html>

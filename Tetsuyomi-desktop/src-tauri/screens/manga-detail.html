@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tetsuyomi - Manga Detail</title>
+  <link rel="stylesheet" href="/tauri/css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- App Bar -->
+    <header class="top-nav">
+      <button class="btn btn-secondary" id="backBtn" style="width: 40px; padding: 4px;">←</button>
+      <div class="title" id="mangaTitle">Manga Title</div>
+    </header>
+
+    <!-- Tab Bar -->
+    <div class="tab-bar" id="tabBar">
+      <button class="tab-item active" data-tab="info">Info</button>
+      <button class="tab-item" data-tab="chapters">Chapters</button>
+      <button class="tab-item" data-tab="stats">Stats</button>
+    </div>
+
+    <!-- Main Content -->
+    <main class="main-content" id="mainContent">
+      <!-- Info Tab -->
+      <div class="tab-content active" id="infoTab">
+        <div class="card" style="padding: 24px;">
+          <h2 style="font-size: 20px; margin-bottom: 16px;">Manga Details</h2>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px;">
+            <div>
+              <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Author</div>
+              <div style="font-size: 16px; color: var(--md-sys-color-on-surface);" id="mangaAuthor">Unknown</div>
+            </div>
+            <div>
+              <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Status</div>
+              <div style="font-size: 16px; color: var(--md-sys-color-on-surface);" id="mangaStatus">Unknown</div>
+            </div>
+          </div>
+          <div style="margin-bottom: 24px;">
+            <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Genres</div>
+            <div id="mangaGenres" style="font-size: 14px; color: var(--md-sys-color-on-surface-variant);"></div>
+          </div>
+          <div style="margin-bottom: 24px;">
+            <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Description</div>
+            <p id="mangaDescription" style="font-size: 14px; color: var(--md-sys-color-on-surface); line-height: 1.5; white-space: pre-wrap;"></p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chapters Tab -->
+      <div class="tab-content" id="chaptersTab">
+        <div class="card" style="padding: 24px;">
+          <h2 style="font-size: 20px; margin-bottom: 16px;">Chapters</h2>
+          <p style="color: var(--md-sys-color-on-surface-variant);">No chapters fetched yet</p>
+          <div class="list" id="chaptersList" style="display: none;">
+            <!-- Chapters rendered here -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Stats Tab -->
+      <div class="tab-content" id="statsTab">
+        <div class="card" style="padding: 24px;">
+          <h2 style="font-size: 20px; margin-bottom: 16px;">Reading Statistics</h2>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px;">
+            <div class="stat-card" style="background-color: var(--md-sys-color-surface); border-radius: 4px; padding: 16px;">
+              <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">Chapters Read</div>
+              <div style="font-size: 24px; color: var(--md-sys-color-on-surface);" id="chaptersRead">0</div>
+            </div>
+            <div class="stat-card" style="background-color: var(--md-sys-color-surface); border-radius: 4px; padding: 16px;">
+              <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">Pages Read</div>
+              <div style="font-size: 24px; color: var(--md-sys-color-on-surface);" id="pagesRead">0</div>
+            </div>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 16px;">
+            <div class="stat-card" style="background-color: var(--md-sys-color-surface); border-radius: 4px; padding: 16px;">
+              <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">Series</div>
+              <div style="font-size: 24px; color: var(--md-sys-color-on-surface);" id="seriesCount">0</div>
+            </div>
+            <div class="stat-card" style="background-color: var(--md-sys-color-surface); border-radius: 4px; padding: 16px;">
+              <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">Volumes</div>
+              <div style="font-size: 24px; color: var(--md-sys-color-on-surface);" id="volumesCount">0</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module">
+    import { invoke } from '@tauri/api/tauri';
+
+    // Type definitions
+    export type MangaDetails = {
+      id: number;
+      title: string;
+      author: string;
+      status: string;
+      description: string;
+      genres: string[];
+      thumbnail: string;
+    };
+
+    export type Chapter = {
+      id: number;
+      title: string;
+      number: number;
+      downloaded: boolean;
+    };
+
+    export type Stats = {
+      chaptersRead: number;
+      pagesRead: number;
+      seriesCount: number;
+      volumesCount: number;
+    };
+
+    export type ApiResponse<T> = {
+      success: boolean;
+      data?: T;
+      error?: string;
+    };
+
+    // State
+    let currentTab: 'info' | 'chapters' | 'stats' = 'info';
+    let mangaId: number | null = null;
+
+    // Initialize on DOMContentLoaded
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Setup tab bar event listeners
+      setupTabListeners();
+
+      // Try to load manga data - in a real app this would come from route params
+      // For now, load with id=1 or show placeholder
+      mangaId = 1; // Placeholder - would come from URL/router
+
+      try {
+        // Load manga details from Rust backend
+        const response = await invoke<ApiResponse<MangaDetails>>('get_manga_details', { id: mangaId });
+        console.log('Manga details loaded:', response);
+
+        if (response.success && response.data) {
+          renderMangaDetails(response.data);
+        } else {
+          showError('Failed to load manga details');
+        }
+      } catch (error) {
+        console.error('Failed to load manga details:', error);
+        showError('Failed to load manga details');
+      }
+    });
+
+    // Setup tab bar event listeners
+    function setupTabListeners() {
+      const tabItems = document.querySelectorAll('#tabBar .tab-item');
+      tabItems.forEach(item => {
+        item.addEventListener('click', () => {
+          // Remove active class from all tabs
+          tabItems.forEach(t => t.classList.remove('active'));
+          // Add active class to clicked tab
+          item.classList.add('active');
+          // Update current tab
+          currentTab = item.dataset.tab === 'info' ? 'info' :
+                       item.dataset.tab === 'chapters' ? 'chapters' : 'stats';
+          // Show/hide tab content
+          document.querySelectorAll('.tab-content').forEach(content => content.classList.add('hidden'));
+          document.getElementById(currentTab + 'Tab').classList.remove('hidden');
+        });
+      });
+    }
+
+    // Render manga details
+    function renderMangaDetails(manga: MangaDetails) {
+      const titleEl = document.getElementById('mangaTitle');
+      const authorEl = document.getElementById('mangaAuthor');
+      const statusEl = document.getElementById('mangaStatus');
+      const genresEl = document.getElementById('mangaGenres');
+      const descEl = document.getElementById('mangaDescription');
+
+      titleEl.textContent = manga.title;
+      authorEl.textContent = manga.author;
+
+      // Status badge
+      statusEl.innerHTML = `<span class="badge" style="background-color: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary);">Status: ${manga.status}</span>`;
+
+      // Genres
+      genresEl.innerHTML = manga.genres.map(g => `<span style="background-color: var(--md-sys-color-primary-container); color: var(--md-sys-color-on-primary); padding: 2px 6px; border-radius: 4px; font-size: 11px; margin: 2px;">${g}</span>`).join(' ');
+
+      // Description
+      descEl.textContent = manga.description;
+    }
+
+    // Show error message
+    function showError(message: string) {
+      const mainContent = document.getElementById('mainContent');
+      mainContent.innerHTML = `<div class="card" style="padding: 24px; text-align: center;">
+        <div style="font-size: 48px; margin-bottom: 16px;">⚠️</div>
+        <h3>Error</h3>
+        <p>${message}</p>
+      </div>`;
+    }
+  </script>
+</body>
+</html>

@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tetsuyomi - Extension Details</title>
+  <link rel="stylesheet" href="/tauri/css/style.css">
+  <style>
+    /* Extension Details Screen Specific Styles - Material Design 3 Dark Theme */
+    :root {
+      --md-sys-color-on-primary: #ffffff;
+    }
+
+    /* Extension header card */
+    .extension-header {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      padding: 20px;
+      background-color: var(--md-sys-color-surface);
+      border-radius: 8px;
+      border: 1px solid var(--md-sys-color-surface-variant);
+      margin-bottom: 16px;
+    }
+
+    .extension-icon {
+      width: 64px;
+      height: 64px;
+      border-radius: 12px;
+      background-color: var(--md-sys-color-primary-container);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 28px;
+      flex-shrink: 0;
+    }
+
+    .extension-header-info {
+      flex: 1;
+      min-width: 0;
+    }
+
+    .extension-name {
+      font-size: 20px;
+      font-weight: 500;
+      color: var(--md-sys-color-on-surface);
+      margin: 0 0 4px 0;
+    }
+
+    .extension-subtitle {
+      font-size: 13px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    /* Metadata section */
+    .metadata-section {
+      background-color: var(--md-sys-color-surface);
+      border-radius: 8px;
+      border: 1px solid var(--md-sys-color-surface-variant);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+
+    .metadata-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 10px 0;
+      border-bottom: 1px solid var(--md-sys-color-surface-variant);
+      font-size: 14px;
+    }
+
+    .metadata-row:last-child {
+      border-bottom: none;
+    }
+
+    .metadata-label {
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    .metadata-value {
+      color: var(--md-sys-color-on-surface);
+      text-align: right;
+    }
+
+    /* Permissions section */
+    .permissions-section {
+      background-color: var(--md-sys-color-surface);
+      border-radius: 8px;
+      border: 1px solid var(--md-sys-color-surface-variant);
+      padding: 20px;
+      margin-bottom: 16px;
+    }
+
+    .section-title {
+      font-size: 16px;
+      font-weight: 500;
+      color: var(--md-sys-color-on-surface);
+      margin: 0 0 12px 0;
+    }
+
+    .permission-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding: 8px 0;
+      font-size: 14px;
+      color: var(--md-sys-color-on-surface);
+    }
+
+    .permission-item .permission-icon {
+      color: var(--md-sys-color-secondary);
+      font-size: 16px;
+    }
+
+    .permission-item.risky .permission-icon {
+      color: var(--md-sys-color-error);
+    }
+
+    /* Action buttons */
+    .extension-actions {
+      display: flex;
+      gap: 12px;
+      justify-content: flex-end;
+    }
+
+    .btn-update {
+      background-color: var(--md-sys-color-primary);
+      color: var(--md-sys-color-on-primary);
+    }
+
+    .btn-update:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-uninstall {
+      background-color: transparent;
+      color: var(--md-sys-color-error);
+      border: 1px solid var(--md-sys-color-error);
+    }
+
+    .btn-uninstall:hover {
+      background-color: rgba(244, 67, 54, 0.1);
+    }
+
+    /* Update in progress */
+    .update-progress {
+      display: none;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    .update-progress.active {
+      display: flex;
+    }
+
+    .spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid var(--md-sys-color-surface-variant);
+      border-top-color: var(--md-sys-color-secondary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+
+    /* Empty / error state */
+    .empty-state-extension {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+  </style>
+</head>
+<body>
+  <div id="root">
+    <!-- Top App Bar -->
+    <header class="top-nav">
+      <button class="btn btn-secondary" id="backBtn" style="width: 40px; padding: 4px;">←</button>
+      <div class="title">Extension Details</div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content" id="mainContent">
+      <!-- Extension header -->
+      <div class="extension-header" id="extensionHeader">
+        <div class="extension-icon" id="extensionIcon">📦</div>
+        <div class="extension-header-info">
+          <h2 class="extension-name" id="extensionName">Loading...</h2>
+          <div class="extension-subtitle" id="extensionSubtitle"></div>
+        </div>
+        <span class="badge" id="extensionStatusBadge"></span>
+      </div>
+
+      <!-- Metadata section -->
+      <div class="metadata-section" id="metadataSection">
+        <h3 class="section-title">Metadata</h3>
+        <div class="metadata-row">
+          <span class="metadata-label">Version</span>
+          <span class="metadata-value" id="metaVersion">-</span>
+        </div>
+        <div class="metadata-row">
+          <span class="metadata-label">Languages</span>
+          <span class="metadata-value" id="metaLanguages">-</span>
+        </div>
+        <div class="metadata-row">
+          <span class="metadata-label">Package name</span>
+          <span class="metadata-value" id="metaPackage">-</span>
+        </div>
+        <div class="metadata-row">
+          <span class="metadata-label">Installed size</span>
+          <span class="metadata-value" id="metaSize">-</span>
+        </div>
+      </div>
+
+      <!-- Permissions section -->
+      <div class="permissions-section" id="permissionsSection">
+        <h3 class="section-title">Permissions</h3>
+        <div id="permissionsList">
+          <!-- Permission items rendered here -->
+        </div>
+      </div>
+
+      <!-- Actions -->
+      <div class="extension-actions">
+        <div class="update-progress" id="updateProgress">
+          <div class="spinner"></div>
+          <span>Updating extension...</span>
+        </div>
+        <button class="btn btn-uninstall" id="uninstallBtn">Uninstall</button>
+        <button class="btn btn-update" id="updateBtn">Update</button>
+      </div>
+
+      <!-- Empty / error state -->
+      <div class="empty-state-extension" id="emptyStateExtension" style="display: none;">
+        <div style="font-size: 48px; margin-bottom: 16px;">📦</div>
+        <h3>Extension not found</h3>
+        <p>The requested extension could not be loaded.</p>
+      </div>
+    </main>
+  </div>
+
+  <script type="module">
+    import { invoke } from '@tauri/api/tauri';
+
+    // Type definitions
+    export type ExtensionPermission = {
+      name: string;
+      description: string;
+      risky: boolean;
+    };
+
+    export type Extension = {
+      id: number;
+      name: string;
+      packageName: string;
+      version: string;
+      versionCode: number;
+      languages: string[];
+      isInstalled: boolean;
+      hasUpdate: boolean;
+      isNsfw: boolean;
+      isPinned: boolean;
+      iconUrl: string | null;
+      sizeBytes: number | null;
+      permissions: ExtensionPermission[];
+    };
+
+    export type ApiResponse<T> = {
+      success: boolean;
+      data?: T;
+      error?: string;
+    };
+
+    // State
+    let extensionId: number | null = null;
+    let currentExtension: Extension | null = null;
+
+    // Initialize on DOMContentLoaded
+    document.addEventListener('DOMContentLoaded', async () => {
+      // In a real app the extension id would come from the router / query params
+      const params = new URLSearchParams(window.location.search);
+      const idParam = params.get('id');
+      extensionId = idParam ? parseInt(idParam) : 1;
+
+      await loadExtension(extensionId);
+      setupEventListeners();
+    });
+
+    // Load extension details from Rust backend
+    async function loadExtension(id: number) {
+      try {
+        const response = await invoke<ApiResponse<Extension>>('get_extension_details', { id });
+        console.log('Extension details loaded:', response);
+
+        if (response.success && response.data) {
+          currentExtension = response.data;
+          renderExtension(currentExtension);
+        } else {
+          showError(response.error || 'Extension not found');
+        }
+      } catch (error) {
+        console.error('Failed to load extension details:', error);
+        showError('Failed to load extension details');
+      }
+    }
+
+    // Render extension details
+    function renderExtension(extension: Extension) {
+      document.getElementById('extensionName').textContent = extension.name;
+      document.getElementById('extensionSubtitle').textContent =
+        `${extension.packageName} · ${extension.languages.join(', ')}`;
+
+      // Status badge
+      const statusBadge = document.getElementById('extensionStatusBadge');
+      if (!extension.isInstalled) {
+        statusBadge.textContent = 'Not installed';
+      } else if (extension.hasUpdate) {
+        statusBadge.textContent = 'Update available';
+      } else {
+        statusBadge.textContent = 'Installed';
+      }
+
+      // Metadata
+      document.getElementById('metaVersion').textContent = extension.version;
+      document.getElementById('metaLanguages').textContent = extension.languages.join(', ');
+      document.getElementById('metaPackage').textContent = extension.packageName;
+      document.getElementById('metaSize').textContent =
+        extension.sizeBytes ? formatBytes(extension.sizeBytes) : 'Unknown';
+
+      // Permissions
+      const permissionsList = document.getElementById('permissionsList');
+      if (extension.permissions.length === 0) {
+        permissionsList.innerHTML = '<span style="color: var(--md-sys-color-on-surface-variant); font-size: 14px;">No permissions requested</span>';
+      } else {
+        permissionsList.innerHTML = extension.permissions.map(permission => `
+          <div class="permission-item${permission.risky ? ' risky' : ''}">
+            <span class="permission-icon">${permission.risky ? '⚠' : '•'}</span>
+            <div>
+              <div>${permission.name}</div>
+              <div style="font-size: 12px; color: var(--md-sys-color-on-surface-variant);">${permission.description}</div>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      // Update button state
+      const updateBtn = document.getElementById('updateBtn');
+      updateBtn.disabled = !extension.isInstalled || !extension.hasUpdate;
+      updateBtn.textContent = !extension.isInstalled ? 'Install' : extension.hasUpdate ? 'Update' : 'Up to date';
+    }
+
+    // Setup event listeners
+    function setupEventListeners() {
+      // Back button
+      document.getElementById('backBtn').addEventListener('click', () => {
+        window.history.back();
+      });
+
+      // Update / install button
+      document.getElementById('updateBtn').addEventListener('click', async () => {
+        if (extensionId === null) return;
+        await updateExtension(extensionId);
+      });
+
+      // Uninstall button
+      document.getElementById('uninstallBtn').addEventListener('click', async () => {
+        if (extensionId === null) return;
+        await uninstallExtension(extensionId);
+      });
+    }
+
+    // Update (or install) an extension
+    async function updateExtension(id: number) {
+      const progress = document.getElementById('updateProgress');
+      const updateBtn = document.getElementById('updateBtn');
+      try {
+        progress.classList.add('active');
+        updateBtn.disabled = true;
+
+        const response = await invoke<ApiResponse<Extension>>('update_extension', { id });
+        console.log('Extension updated:', response);
+
+        if (response.success && response.data) {
+          currentExtension = response.data;
+          renderExtension(currentExtension);
+        } else {
+          showError(response.error || 'Failed to update extension');
+        }
+      } catch (error) {
+        console.error('Failed to update extension:', error);
+        showError('Failed to update extension');
+      } finally {
+        progress.classList.remove('active');
+        updateBtn.disabled = false;
+      }
+    }
+
+    // Uninstall an extension
+    async function uninstallExtension(id: number) {
+      try {
+        const response = await invoke<ApiResponse<void>>('uninstall_extension', { id });
+        console.log('Extension uninstalled:', response);
+
+        if (response.success) {
+          window.history.back();
+        } else {
+          showError(response.error || 'Failed to uninstall extension');
+        }
+      } catch (error) {
+        console.error('Failed to uninstall extension:', error);
+        showError('Failed to uninstall extension');
+      }
+    }
+
+    // Format bytes into a human readable string
+    function formatBytes(bytes: number): string {
+      const units = ['B', 'KB', 'MB', 'GB'];
+      let value = bytes;
+      let unit = 0;
+      while (value >= 1024 && unit < units.length - 1) {
+        value /= 1024;
+        unit++;
+      }
+      return `${value.toFixed(1)} ${units[unit]}`;
+    }
+
+    // Show error state
+    function showError(message: string) {
+      const mainContent = document.getElementById('mainContent');
+      document.getElementById('extensionHeader').style.display = 'none';
+      document.getElementById('metadataSection').style.display = 'none';
+      document.getElementById('permissionsSection').style.display = 'none';
+      document.querySelector('.extension-actions').style.display = 'none';
+      document.getElementById('emptyStateExtension').style.display = 'block';
+      mainContent.innerHTML += `<div class="card" style="padding: 24px; text-align: center; margin-top: 16px;">
+        <p>${message}</p>
+      </div>`;
+    }
+  </script>
+</body>
+</html>

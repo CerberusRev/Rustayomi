@@ -52,27 +52,27 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          projectPath: Rustayomi-desktop/src-tauri
+          projectPath: Tetsuyomi-desktop/src-tauri
           tagName: v__VERSION__
-          releaseName: Rustayomi v__VERSION__
+          releaseName: Tetsuyomi v__VERSION__
           releaseDraft: true
           releaseBody: |
-            ## Rustayomi v__VERSION__ Release
+            ## Tetsuyomi v__VERSION__ Release
 
             ### 📦 Bundles
 
             **Linux:**
-            - `rustayomi-*-x86_64.AppImage` — Run directly, no installation required
-            - `rustayomi-*-deb` — Debian/Ubuntu package
-            - `rustayomi-*-rpm` — Fedora/RHEL package
-            - `rustayomi-*-pacman` — Arch Linux package
+            - `tetsuyomi-*-x86_64.AppImage` — Run directly, no installation required
+            - `tetsuyomi-*-deb` — Debian/Ubuntu package
+            - `tetsuyomi-*-rpm` — Fedora/RHEL package
+            - `tetsuyomi-*-pacman` — Arch Linux package
 
             **Windows:**
-            - `rustayomi-*-x86_64-pc-windows-msvc.msi` — Windows Installer
-            - `rustayomi-*-x86_64-pc-windows-msvc.nsis` — NSIS installer
+            - `tetsuyomi-*-x86_64-pc-windows-msvc.msi` — Windows Installer
+            - `tetsuyomi-*-x86_64-pc-windows-msvc.nsis` — NSIS installer
 
             ### 🔧 Installation
-            - Linux: Use your package manager or run the AppImage (`chmod +x ./rustayomi-*-x86_64.AppImage && ./rustayomi-*-x86_64.AppImage`)
+            - Linux: Use your package manager or run the AppImage (`chmod +x ./tetsuyomi-*-x86_64.AppImage && ./tetsuyomi-*-x86_64.AppImage`)
             - Windows: Run the NSIS installer or install via the MSI package
 
             ### 🐛 Bug Reports
@@ -100,27 +100,27 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          projectPath: Rustayomi-desktop/src-tauri
+          projectPath: Tetsuyomi-desktop/src-tauri
           tagName: v__VERSION__
-          releaseName: Rustayomi v__VERSION__
+          releaseName: Tetsuyomi v__VERSION__
           releaseDraft: true
           releaseBody: |
-            ## Rustayomi v__VERSION__ Release
+            ## Tetsuyomi v__VERSION__ Release
 
             ### 📦 Bundles
 
             **Linux:**
-            - `rustayomi-*-x86_64.AppImage` — Run directly, no installation required
-            - `rustayomi-*-deb` — Debian/Ubuntu package
-            - `rustayomi-*-rpm` — Fedora/RHEL package
-            - `rustayomi-*-pacman` — Arch Linux package
+            - `tetsuyomi-*-x86_64.AppImage` — Run directly, no installation required
+            - `tetsuyomi-*-deb` — Debian/Ubuntu package
+            - `tetsuyomi-*-rpm` — Fedora/RHEL package
+            - `tetsuyomi-*-pacman` — Arch Linux package
 
             **Windows:**
-            - `rustayomi-*-x86_64-pc-windows-msvc.msi` — Windows Installer
-            - `rustayomi-*-x86_64-pc-windows-msvc.nsis` — NSIS installer
+            - `tetsuyomi-*-x86_64-pc-windows-msvc.msi` — Windows Installer
+            - `tetsuyomi-*-x86_64-pc-windows-msvc.nsis` — NSIS installer
 
             ### 🔧 Installation
-            - Linux: Use your package manager or run the AppImage (`chmod +x ./rustayomi-*-x86_64.AppImage && ./rustayomi-*-x86_64.AppImage`)
+            - Linux: Use your package manager or run the AppImage (`chmod +x ./tetsuyomi-*-x86_64.AppImage && ./tetsuyomi-*-x86_64.AppImage`)
             - Windows: Run the NSIS installer or install via the MSI package
 
             ### 🐛 Bug Reports

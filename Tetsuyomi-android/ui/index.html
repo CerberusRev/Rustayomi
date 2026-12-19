@@ -1,0 +1,530 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#141122">
+  <title>Tetsuyomi</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="reader.js" type="module"></script>
+</head>
+<body data-view="library">
+  <header class="app-header" id="app-header">
+    <div class="top-bar">
+      <div class="top-bar-left">
+        <button id="back" class="icon-btn" type="button" aria-label="Back" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m0 0 7 7m-7-7 7-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="compact-title-wrap" id="compact-title-wrap" hidden>
+          <span class="compact-title" id="compact-title"></span>
+          <span class="compact-subtitle" id="compact-subtitle"></span>
+        </div>
+      </div>
+      <div class="top-bar-actions">
+        <button id="library-filter-btn" class="icon-btn" type="button" aria-label="Filter and display" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M6 12h12m-8 6h4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span class="filter-dot" id="filter-dot" hidden></span>
+        </button>
+        <button id="reader-settings-btn" class="icon-btn" type="button" aria-label="Reader settings" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3h.1a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8v.1a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="webview-btn" class="icon-btn" type="button" aria-label="Open in WebView" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M3.6 9h16.8M3.6 15h16.8M12 3a13.5 13.5 0 0 1 0 18M12 3a13.5 13.5 0 0 0 0 18" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+        </button>
+        <button id="repos-btn" class="tonal-pill-btn" type="button" aria-label="Extension repositories" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <span>Repos</span>
+        </button>
+        <button id="settings-help-btn" class="icon-btn" type="button" aria-label="Help and about" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.5" fill="currentColor" opacity="0.9"/><path d="M9.6 9.3a2.5 2.5 0 0 1 4.7 1.1c0 1.4-1.5 1.8-2 2.4-.2.3-.3.6-.3 1.1m0 3.1h.01" fill="none" stroke="#141122" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="menu-anchor">
+          <button id="overflow-btn" class="icon-btn" type="button" aria-label="More options" aria-haspopup="menu" aria-expanded="false">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="19" r="1.7" fill="currentColor"/></svg>
+          </button>
+          <div id="overflow-menu" class="popup-menu" role="menu" hidden>
+            <button type="button" role="menuitem" data-menu="settings">Settings</button>
+            <button type="button" role="menuitem" data-menu="downloads">Downloads</button>
+            <button type="button" role="menuitem" data-menu="repos">Extension repositories</button>
+            <button type="button" role="menuitem" data-menu="display" id="menu-display-item">Library display</button>
+            <button type="button" role="menuitem" data-menu="clear-history" id="menu-clear-history" hidden>Clear reading history</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="large-title-wrap" id="large-title-wrap">
+      <h1 id="heading">Library</h1>
+    </div>
+  </header>
+
+  <main id="main-content">
+    <!-- Library controls -->
+    <section id="library-controls" class="library-controls" hidden>
+      <div class="pill-search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.8-3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="library-query" type="search" placeholder='Search "Title, Author, -Tag"' aria-label="Search your library" autocomplete="off">
+        <button id="library-query-clear" class="search-clear" type="button" aria-label="Clear search" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <div class="library-toolbar">
+        <div id="active-filters" class="active-filters" hidden></div>
+        <button id="sort-trigger" class="sort-trigger" type="button" aria-label="Change library sort">
+          <span id="sort-label">Title</span>
+          <svg id="sort-arrow" class="sort-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m0 0-5-5m5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- Recents controls -->
+    <section id="recents-controls" class="recents-controls" hidden>
+      <div class="chip-row" role="tablist" aria-label="Recents filter">
+        <button type="button" class="filter-chip" data-recents-tab="all" aria-selected="true">All</button>
+        <button type="button" class="filter-chip" data-recents-tab="history" aria-selected="false">History</button>
+        <button type="button" class="filter-chip" data-recents-tab="downloads" aria-selected="false">Downloads</button>
+      </div>
+    </section>
+
+    <!-- Browse Hub (Sources + Extensions) -->
+    <section id="browse-hub" class="browse-hub" hidden>
+      <div class="sub-tabs" role="tablist" aria-label="Browse sections">
+        <button type="button" class="sub-tab" data-browse-tab="sources" role="tab" aria-selected="true">
+          <span>Sources</span>
+        </button>
+        <button type="button" class="sub-tab" data-browse-tab="extensions" role="tab" aria-selected="false">
+          <span>Extensions</span>
+          <span id="extensions-tab-badge" class="inline-badge" hidden></span>
+        </button>
+      </div>
+
+      <!-- Enabled Sources sub-tab -->
+      <div id="browse-sources-panel" class="browse-panel">
+        <div id="enabled-sources-search-wrap" class="pill-search compact-search" hidden>
+          <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.8-3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input id="enabled-sources-query" type="search" placeholder="Filter enabled sources" aria-label="Filter enabled sources" autocomplete="off">
+        </div>
+        <div id="enabled-sources-list" class="grouped-list"></div>
+        <div id="sources-empty" class="empty-state" hidden>
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="m15.5 8.5-2.1 5.6-5.6 2.1 2.1-5.6 5.6-2.1Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+          </div>
+          <h2 id="sources-empty-title">No sources enabled</h2>
+          <p id="sources-empty-copy">Add an extension repository and enable a source to start browsing.</p>
+          <div class="empty-actions">
+            <button id="sources-empty-primary" class="primary-pill-btn" type="button">Add repository</button>
+            <button id="sources-empty-secondary" class="tonal-pill-btn" type="button" hidden>Open Extensions</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Extensions sub-tab -->
+      <div id="browse-extensions-panel" class="browse-panel" hidden>
+        <div class="pill-search compact-search">
+          <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.8-3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+          <input id="extension-query" type="search" placeholder="Search extensions or sources" aria-label="Search extensions or sources" autocomplete="off">
+        </div>
+        <div id="extension-lang-chips" class="chip-row scroll-chips" hidden></div>
+        <p id="repo-status" class="status-banner" role="status"></p>
+
+        <section id="trust-required-section" class="ext-section" hidden>
+          <div class="section-header">
+            <h2 class="section-label section-label-alert">Trust required</h2>
+          </div>
+          <ul id="trust-required-list" class="clean-list"></ul>
+        </section>
+
+        <section id="installed-extensions" class="ext-section" hidden>
+          <div class="section-header">
+            <h2 class="section-label">Installed</h2>
+            <span id="installed-count" class="section-meta"></span>
+          </div>
+          <ul id="installed-list" class="clean-list"></ul>
+        </section>
+
+        <section id="catalog" class="ext-section" hidden>
+          <div class="section-header">
+            <h2 id="catalog-heading" class="section-label">Available</h2>
+            <button id="catalog-repos-trigger" class="text-action-btn" type="button">Repositories</button>
+          </div>
+          <ul id="extensions" class="clean-list"></ul>
+          <button id="more-extensions" type="button" class="tonal-pill-btn center-btn" hidden>Show more</button>
+        </section>
+
+        <div id="extensions-empty" class="empty-state" hidden>
+          <div class="empty-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 3 4 7v10l8 4 8-4V7l-8-4Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 7l8 4 8-4M12 11v10" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+          </div>
+          <h2>No extension repository</h2>
+          <p>Tetsuyomi does not bundle repositories. Add a Keiyoushi-compatible repository URL to install extensions.</p>
+          <div class="empty-actions">
+            <button id="extensions-empty-add" class="primary-pill-btn" type="button">Add repository</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Settings Screen (Yokai-style) -->
+    <section id="settings-view" class="settings-view" hidden>
+      <div id="settings-search-wrap" class="pill-search settings-search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.8-3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="settings-query" type="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off">
+        <button id="settings-query-clear" class="search-clear" type="button" aria-label="Clear settings search" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        </button>
+      </div>
+      <ul id="settings-list" class="settings-list"></ul>
+      <input id="backup-file-input" type="file" accept=".json,application/json" hidden>
+    </section>
+
+    <!-- Single Source Search -->
+    <form id="source-search" class="source-search-form" role="search" hidden>
+      <div class="pill-search">
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.8-3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="source-query" type="search" placeholder="Search this source" aria-label="Search this source" maxlength="200" autocomplete="off">
+      </div>
+      <button class="primary-pill-btn" type="submit">Search</button>
+    </form>
+
+    <!-- Manga Details -->
+    <section id="manga-details" class="manga-details" aria-labelledby="manga-title" hidden>
+      <div class="manga-hero">
+        <div id="manga-cover" class="manga-hero-cover"></div>
+        <div class="manga-hero-meta">
+          <h1 id="manga-title"></h1>
+          <p id="manga-author" class="manga-subline" hidden></p>
+          <p id="manga-meta-line" class="manga-meta-line" hidden></p>
+        </div>
+      </div>
+      <div class="manga-actions-row">
+        <button id="save-manga" class="manga-action-btn" type="button"></button>
+        <button id="start-reading" class="primary-pill-btn manga-read-btn" type="button" hidden></button>
+      </div>
+      <div id="synopsis-wrap" class="synopsis-wrap" hidden>
+        <p id="manga-description" class="synopsis-text collapsed"></p>
+        <button id="synopsis-toggle" class="text-action-btn synopsis-toggle" type="button" hidden>More</button>
+      </div>
+      <div id="manga-genres" class="genre-chips" hidden></div>
+    </section>
+
+    <div id="results-bar" class="results-bar" hidden>
+      <div class="results-heading-stack">
+        <h2 id="results-heading"></h2>
+        <span id="results-submeta" class="section-meta" hidden></span>
+      </div>
+      <div class="results-bar-actions">
+        <button id="chapter-download-btn" class="icon-btn small-icon-btn" type="button" aria-label="Download chapters" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0-4-4m4 4 4-4M5 19h14" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="chapter-mark-btn" class="icon-btn small-icon-btn" type="button" aria-label="Mark chapters read or unread" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 12 4.5 4.5L18 7m-4.5 9.5L21 9" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button id="chapter-sort-btn" class="icon-btn small-icon-btn" type="button" aria-label="Reverse chapter order" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v16m0 0-3-3m3 3 3-3M17 20V4m0 0-3 3m3-3 3 3" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="status-area">
+      <p id="status" role="status" aria-live="polite"></p>
+      <div class="status-actions" id="status-actions" hidden>
+        <button id="retry" class="tonal-pill-btn" type="button" hidden>Try again</button>
+        <button id="open-webview" class="primary-pill-btn" type="button" hidden>Open in WebView</button>
+      </div>
+    </div>
+
+    <div id="library-empty" class="empty-state" hidden>
+      <div class="empty-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>
+      </div>
+      <h2>Your library is empty</h2>
+      <p>Save manga from any enabled source in Browse to build your library.</p>
+      <div class="empty-actions">
+        <button id="library-empty-browse" class="primary-pill-btn" type="button">Browse sources</button>
+      </div>
+    </div>
+
+    <ul id="results" class="results"></ul>
+    <button id="more-manga" class="tonal-pill-btn center-btn" type="button" hidden>Load more</button>
+
+    <!-- Reader -->
+    <section id="reader" class="reader mode-rtl scale-fit-screen zoom-100" aria-label="Chapter reader" hidden>
+      <div class="reader-stage" id="reader-stage">
+        <div class="reader-paged-canvas" id="reader-paged-canvas">
+          <img id="page-image" alt="">
+        </div>
+      </div>
+      <div class="reader-strip-wrap" id="reader-strip-wrap" hidden>
+        <div class="reader-strip" id="reader-strip"></div>
+        <div class="strip-footer" id="strip-footer" hidden>
+          <button id="strip-next-chapter" class="primary-pill-btn" type="button" hidden>Next chapter</button>
+        </div>
+      </div>
+      <nav class="reader-controls" id="reader-controls" aria-label="Reader controls">
+        <div class="reader-scrubber-row">
+          <output id="page-number" aria-live="polite"></output>
+          <input id="reader-slider" class="reader-slider" type="range" min="1" max="1" value="1" aria-label="Jump to page" hidden>
+        </div>
+        <div class="page-controls">
+          <button id="previous" class="tonal-pill-btn" type="button">Previous</button>
+          <button id="reader-mode-pill" class="tonal-pill-btn reader-mode-pill" type="button">Mode</button>
+          <button id="next" class="primary-pill-btn" type="button">Next</button>
+        </div>
+      </nav>
+    </section>
+  </main>
+
+  <!-- Yokai-style Material 3 Bottom Navigation Bar -->
+  <nav id="home-tabs" class="tab-bar" aria-label="Main navigation">
+    <button type="button" data-view="library" aria-current="page">
+      <span class="nav-pill">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6a2 2 0 0 1 2-2h12a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H6a2 2 0 0 1-2-2V6Zm4-2v7l2.5-1.5L13 11V4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </span>
+      <span class="nav-label">Library</span>
+    </button>
+    <button type="button" data-view="recents">
+      <span class="nav-pill">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M12 7.5V12l3 2" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <span id="recents-badge" class="nav-badge nav-badge-primary" hidden></span>
+      </span>
+      <span class="nav-label">Recents</span>
+    </button>
+    <button type="button" data-view="browse-hub">
+      <span class="nav-pill">
+        <svg class="nav-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="m15.7 8.3-2.2 5.4-5.4 2.2 2.2-5.4 5.4-2.2Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+        <span id="browse-badge" class="nav-badge" hidden></span>
+      </span>
+      <span class="nav-label">Browse</span>
+    </button>
+  </nav>
+
+  <!-- Chapter Multi-Select Action Bar -->
+  <div id="selection-bar" class="selection-bar" role="toolbar" aria-label="Selected chapter actions" hidden>
+    <div class="selection-bar-top">
+      <button id="selection-close" class="icon-btn small-icon-btn" type="button" aria-label="Exit selection">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+      <span id="selection-count" class="selection-count">0 selected</span>
+      <button id="selection-all" class="text-action-btn" type="button">Select all</button>
+    </div>
+    <div class="selection-bar-actions">
+      <button id="selection-mark-read" class="tonal-pill-btn" type="button">Mark read</button>
+      <button id="selection-mark-unread" class="tonal-pill-btn" type="button">Mark unread</button>
+      <button id="selection-download" class="primary-pill-btn" type="button">Download</button>
+    </div>
+  </div>
+
+  <!-- Toast notification -->
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <!-- Reader Settings Bottom Sheet -->
+  <aside id="reader-sheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="reader-sheet-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <div class="sheet-title-stack">
+        <h2 id="reader-sheet-title">Reader settings</h2>
+        <span id="reader-sheet-subtitle" class="sheet-subtitle">Applies to this series</span>
+      </div>
+      <button type="button" class="icon-btn small-icon-btn sheet-close" data-close-sheet aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div class="sheet-group">
+        <h3>Apply to</h3>
+        <div class="chip-row" id="reader-scope-chips">
+          <button type="button" class="filter-chip" data-reader-scope="series" aria-selected="true">This series</button>
+          <button type="button" class="filter-chip" data-reader-scope="global" aria-selected="false">Default for all</button>
+        </div>
+      </div>
+      <div class="sheet-group">
+        <h3>Reading mode</h3>
+        <div class="chip-row" id="reader-mode-chips">
+          <button type="button" class="filter-chip" data-reader-mode="long-strip">Long strip</button>
+          <button type="button" class="filter-chip" data-reader-mode="long-strip-gaps">Long strip (gaps)</button>
+          <button type="button" class="filter-chip" data-reader-mode="rtl">Right to left</button>
+          <button type="button" class="filter-chip" data-reader-mode="ltr">Left to right</button>
+        </div>
+      </div>
+      <div class="sheet-group" id="reader-scale-group">
+        <h3>Scale type</h3>
+        <div class="chip-row" id="reader-scale-chips">
+          <button type="button" class="filter-chip" data-reader-scale="fit-screen">Fit screen</button>
+          <button type="button" class="filter-chip" data-reader-scale="fit-width">Fit width</button>
+          <button type="button" class="filter-chip" data-reader-scale="fit-height">Fit height</button>
+        </div>
+      </div>
+      <div class="sheet-group">
+        <h3>Zoom level</h3>
+        <div class="chip-row" id="reader-zoom-chips">
+          <button type="button" class="filter-chip" data-reader-zoom="100">100%</button>
+          <button type="button" class="filter-chip" data-reader-zoom="125">125%</button>
+          <button type="button" class="filter-chip" data-reader-zoom="150">150%</button>
+          <button type="button" class="filter-chip" data-reader-zoom="175">175%</button>
+          <button type="button" class="filter-chip" data-reader-zoom="200">200%</button>
+        </div>
+      </div>
+      <p class="sheet-hint">Double-tap any page to toggle zoom. When zoomed in, drag to pan freely.</p>
+    </div>
+  </aside>
+
+  <!-- Bulk Download Bottom Sheet -->
+  <aside id="download-sheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="download-sheet-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <div class="sheet-title-stack">
+        <h2 id="download-sheet-title">Download chapters</h2>
+        <span id="download-sheet-subtitle" class="sheet-subtitle"></span>
+      </div>
+      <button type="button" class="icon-btn small-icon-btn sheet-close" data-close-sheet aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div class="sheet-radio-list" id="download-sheet-options">
+        <button type="button" class="sheet-option" data-dl-option="next-1"><span>Next unread chapter</span><span class="section-meta" id="dl-count-next-1"></span></button>
+        <button type="button" class="sheet-option" data-dl-option="next-5"><span>Next 5 unread</span><span class="section-meta" id="dl-count-next-5"></span></button>
+        <button type="button" class="sheet-option" data-dl-option="next-10"><span>Next 10 unread</span><span class="section-meta" id="dl-count-next-10"></span></button>
+        <button type="button" class="sheet-option" data-dl-option="new"><span>New chapters</span><span class="section-meta" id="dl-count-new"></span></button>
+        <button type="button" class="sheet-option" data-dl-option="unread"><span>All unread</span><span class="section-meta" id="dl-count-unread"></span></button>
+        <button type="button" class="sheet-option" data-dl-option="all"><span>All chapters</span><span class="section-meta" id="dl-count-all"></span></button>
+        <button type="button" class="sheet-option sheet-option-danger" data-dl-option="delete-all" id="dl-option-delete" hidden><span>Delete all downloads</span><span class="section-meta" id="dl-count-delete"></span></button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Bulk Mark Read/Unread Bottom Sheet -->
+  <aside id="mark-sheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="mark-sheet-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <h2 id="mark-sheet-title">Chapters</h2>
+      <button type="button" class="icon-btn small-icon-btn sheet-close" data-close-sheet aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div class="sheet-radio-list">
+        <button type="button" class="sheet-option" data-mark-action="select"><span>Select chapters…</span><span class="section-meta">Multi-select</span></button>
+        <button type="button" class="sheet-option" data-mark-action="all-read"><span>Mark all as read</span><span class="section-meta" id="mark-count-unread"></span></button>
+        <button type="button" class="sheet-option" data-mark-action="all-unread"><span>Mark all as unread</span><span class="section-meta" id="mark-count-read"></span></button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Single Chapter Action Sheet (Long-press or menu) -->
+  <aside id="chapter-action-sheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="chapter-action-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <div class="sheet-title-stack">
+        <h2 id="chapter-action-title">Chapter</h2>
+        <span id="chapter-action-subtitle" class="sheet-subtitle"></span>
+      </div>
+      <button type="button" class="icon-btn small-icon-btn sheet-close" data-close-sheet aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div class="sheet-radio-list">
+        <button type="button" class="sheet-option" id="ch-act-toggle-read"><span>Mark as read</span></button>
+        <button type="button" class="sheet-option" id="ch-act-prev-read"><span>Mark previous as read</span><span class="section-meta" id="ch-act-prev-count"></span></button>
+        <button type="button" class="sheet-option" id="ch-act-prev-unread"><span>Mark previous as unread</span></button>
+        <button type="button" class="sheet-option" id="ch-act-download"><span>Download chapter</span></button>
+        <button type="button" class="sheet-option" id="ch-act-select"><span>Select multiple chapters</span></button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Modal Backdrop -->
+  <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+
+  <!-- Library Filter / Sort / Display Bottom Sheet -->
+  <aside id="library-sheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="library-sheet-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <h2 id="library-sheet-title">Filter &amp; Display</h2>
+      <button type="button" class="icon-btn small-icon-btn sheet-close" data-close-sheet aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div class="sheet-group">
+        <h3>Filter</h3>
+        <div class="chip-row" id="sheet-filter-chips">
+          <button type="button" class="filter-chip" data-filter="downloaded">Downloaded</button>
+          <button type="button" class="filter-chip" data-filter="unread">Unread</button>
+          <button type="button" class="filter-chip" data-filter="started">Started</button>
+        </div>
+      </div>
+      <div class="sheet-group">
+        <h3>Sort</h3>
+        <div class="sheet-radio-list" id="sheet-sort-list">
+          <button type="button" class="sheet-option" data-sort="title"><span>Alphabetically</span><span class="sort-dir-indicator"></span></button>
+          <button type="button" class="sheet-option" data-sort="lastRead"><span>Last read</span><span class="sort-dir-indicator"></span></button>
+          <button type="button" class="sheet-option" data-sort="unread"><span>Unread count</span><span class="sort-dir-indicator"></span></button>
+          <button type="button" class="sheet-option" data-sort="downloaded"><span>Downloaded</span><span class="sort-dir-indicator"></span></button>
+        </div>
+      </div>
+      <div class="sheet-group">
+        <h3>Display</h3>
+        <div class="chip-row" id="sheet-display-chips">
+          <button type="button" class="filter-chip" data-display="comfortable">Comfortable grid</button>
+          <button type="button" class="filter-chip" data-display="compact">Compact grid</button>
+          <button type="button" class="filter-chip" data-display="list">List</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Extension Repositories Bottom Sheet -->
+  <aside id="repos-sheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="repos-sheet-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <h2 id="repos-sheet-title">Extension repositories</h2>
+      <button type="button" class="icon-btn small-icon-btn sheet-close" data-close-sheet aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <form id="repo-form" class="repo-form">
+        <div class="pill-search">
+          <input id="repo-url" type="url" placeholder="https://…/index.pb" aria-label="Extension repository URL" required enterkeyhint="go" autocomplete="off">
+        </div>
+        <button class="primary-pill-btn" type="submit">Add</button>
+      </form>
+      <p id="repo-sheet-status" class="status-banner" role="status"></p>
+      <ul id="repositories" class="clean-list"></ul>
+      <p id="repos-empty-note" class="sheet-hint" hidden>No repositories added yet. Paste a Keiyoushi-compatible repository index URL above.</p>
+    </div>
+  </aside>
+
+  <!-- Installed Extension Detail Bottom Sheet -->
+  <aside id="extension-sheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="extension-sheet-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <div class="sheet-title-stack">
+        <h2 id="extension-sheet-title">Extension</h2>
+        <span id="extension-sheet-meta" class="sheet-subtitle"></span>
+      </div>
+      <button type="button" class="icon-btn small-icon-btn sheet-close" data-close-sheet aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div id="extension-sheet-trust" class="trust-box" hidden>
+        <p class="trust-label">Verify signer before enabling sources</p>
+        <code id="extension-sheet-signer" class="signer-code"></code>
+        <button id="extension-sheet-trust-btn" class="primary-pill-btn" type="button">Trust signer</button>
+      </div>
+      <p id="extension-sheet-error" class="error-banner" hidden></p>
+      <div class="sheet-actions-bar">
+        <span id="extension-sheet-source-count" class="section-meta"></span>
+        <button id="extension-sheet-remove" class="danger-pill-btn" type="button">Uninstall</button>
+      </div>
+      <div id="extension-sheet-search-wrap" class="pill-search compact-search" hidden>
+        <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.8-3.8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+        <input id="extension-sheet-query" type="search" placeholder="Filter languages or sources" aria-label="Filter extension sources" autocomplete="off">
+      </div>
+      <ul id="extension-sheet-sources" class="clean-list"></ul>
+    </div>
+  </aside>
+</body>
+</html>

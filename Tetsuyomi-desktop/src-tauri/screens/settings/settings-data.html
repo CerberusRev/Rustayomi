@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tetsuyomi - Settings > Data & Sync</title>
+  <link rel="stylesheet" href="/tauri/css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top App Bar -->
+    <header class="top-nav">
+      <button class="btn btn-secondary" id="backBtn" style="width: 40px; padding: 4px;">←</button>
+      <div class="title">Data & Sync</div>
+      <div style="width: 40px;"></div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content" id="mainContent">
+      <!-- Backup Section -->
+      <div class="card" style="padding: 24px;">
+        <h2 style="font-size: 20px; margin-bottom: 16px;">Backups</h2>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Create a backup of your library, categories, and reading progress.</div>
+          <label style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
+            <input type="checkbox" id="backupIncludeManga">
+            Include manga in backup
+          </label>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <button class="btn" id="createBackupBtn" style="width: 100%;">
+            Create Backup
+          </button>
+          <div id="backupStatus" style="font-size: 12px; color: var(--md-sys-color-on-surface-variant); margin-top: 8px; min-height: 16px;"></div>
+        </div>
+
+        <hr style="margin: 24px 0; border: none; border-top: 1px solid var(--md-sys-color-surface-variant);">
+
+        <h2 style="font-size: 20px; margin-bottom: 16px;">Restore</h2>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Restore from a backup file (Mihon format compatible).</div>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <button class="btn" id="chooseBackupBtn" style="width: 100%;">
+            Choose Backup File
+          </button>
+          <div id="restoreFilePath" style="font-size: 12px; color: var(--md-sys-color-on-surface-variant); margin-top: 8px; word-break: break-all;"></div>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <button class="btn btn-secondary" id="restoreBackupBtn" style="width: 100%;" disabled>
+            Restore
+          </button>
+          <div id="restoreStatus" style="font-size: 12px; color: var(--md-sys-color-on-surface-variant); margin-top: 8px; min-height: 16px;"></div>
+        </div>
+      </div>
+
+      <!-- Sync Section -->
+      <div class="card" style="padding: 24px;">
+        <h2 style="font-size: 20px; margin-bottom: 16px;">Sync</h2>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Sync your library with a remote server.</div>
+          <label style="display: flex; align-items: center; gap: 8px; margin-top: 8px;">
+            <input type="checkbox" id="syncEnabled">
+            Sync enabled
+          </label>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Sync server URL:</div>
+          <input type="text" id="syncServerUrl" placeholder="https://sync.example.com" style="width: 100%; padding: 8px 12px; background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); border: 1px solid var(--md-sys-color-surface); border-radius: 4px; font-size: 14px; box-sizing: border-box;">
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Sync interval (minutes):</div>
+          <input type="number" id="syncInterval" value="60" min="15" max="1440" style="width: 80px;">
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <div style="font-size: 14px; color: var(--md-sys-color-on-surface-variant); margin-bottom: 4px;">Conflict resolution:</div>
+          <select id="conflictResolution" style="padding: 8px 12px; background: var(--md-sys-color-surface-variant); color: var(--md-sys-color-on-surface); border: 1px solid var(--md-sys-color-surface); border-radius: 4px; cursor: pointer;">
+            <option value="newest" selected>Favor newer timestamps</option>
+            <option value="local">Keep local changes</option>
+            <option value="remote">Keep remote changes</option>
+          </select>
+        </div>
+
+        <div style="margin-bottom: 16px;">
+          <button class="btn" id="syncNowBtn" style="width: 100%;">
+            Sync Now
+          </button>
+          <div id="syncStatus" style="font-size: 12px; color: var(--md-sys-color-on-surface-variant); margin-top: 8px; min-height: 16px;"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module">
+    import { invoke } from '@tauri/api/tauri';
+
+    // API response types
+    export type ApiResponse<T> = {
+      success: boolean;
+      data?: T;
+      error?: string;
+    };
+
+    // Sync settings shape matching the Rust backend
+    export type SyncSettings = {
+      syncEnabled: boolean;
+      syncServerUrl: string;
+      syncInterval: number;
+      conflictResolution: 'newest' | 'local' | 'remote';
+    };
+
+    // Selected backup file path
+    let selectedBackupPath: string | null = null;
+
+    // Initialize on DOMContentLoaded
+    document.addEventListener('DOMContentLoaded', async () => {
+      try {
+        // Load current sync settings from Rust backend
+        const response = await invoke<ApiResponse<SyncSettings>>('get_sync_settings');
+        console.log('Sync settings loaded:', response);
+
+        if (response.success && response.data) {
+          applySettings(response.data);
+        } else {
+          showError('Failed to load sync settings');
+        }
+      } catch (error) {
+        console.error('Failed to load sync settings:', error);
+        showError('Failed to load sync settings');
+      }
+
+      // Setup event listeners
+      setupEventListeners();
+    });
+
+    // Apply settings to UI
+    function applySettings(settings: SyncSettings) {
+      (document.getElementById('syncEnabled') as HTMLInputElement).checked = settings.syncEnabled;
+      (document.getElementById('syncServerUrl') as HTMLInputElement).value = settings.syncServerUrl;
+      (document.getElementById('syncInterval') as HTMLInputElement).value = String(settings.syncInterval);
+      (document.getElementById('conflictResolution') as HTMLSelectElement).value = settings.conflictResolution;
+    }
+
+    // Collect current UI state into a typed settings object
+    function collectSettings(): SyncSettings {
+      return {
+        syncEnabled: (document.getElementById('syncEnabled') as HTMLInputElement).checked,
+        syncServerUrl: (document.getElementById('syncServerUrl') as HTMLInputElement).value.trim(),
+        syncInterval: parseInt((document.getElementById('syncInterval') as HTMLInputElement).value, 10),
+        conflictResolution: (document.getElementById('conflictResolution') as HTMLSelectElement).value as SyncSettings['conflictResolution']
+      };
+    }
+
+    // Setup event listeners
+    function setupEventListeners() {
+      // Back button
+      const backBtn = document.getElementById('backBtn');
+      backBtn.addEventListener('click', () => {
+        console.log('Back to home');
+      });
+
+      // ===== Backup =====
+      const createBackupBtn = document.getElementById('createBackupBtn') as HTMLButtonElement;
+      const backupStatus = document.getElementById('backupStatus') as HTMLElement;
+
+      createBackupBtn.addEventListener('click', async () => {
+        const includeManga = (document.getElementById('backupIncludeManga') as HTMLInputElement).checked;
+
+        createBackupBtn.disabled = true;
+        backupStatus.textContent = 'Creating backup...';
+        try {
+          const response = await invoke<ApiResponse<{ path: string }>>('create_backup', { includeManga });
+          if (response.success && response.data) {
+            backupStatus.textContent = `Backup saved to: ${response.data.path}`;
+          } else {
+            backupStatus.textContent = `Backup failed: ${response.error || 'unknown error'}`;
+          }
+        } catch (error) {
+          console.error('Backup failed:', error);
+          backupStatus.textContent = 'Backup failed';
+        } finally {
+          createBackupBtn.disabled = false;
+        }
+      });
+
+      // ===== Restore =====
+      const chooseBackupBtn = document.getElementById('chooseBackupBtn') as HTMLButtonElement;
+      const restoreBackupBtn = document.getElementById('restoreBackupBtn') as HTMLButtonElement;
+      const restoreFilePath = document.getElementById('restoreFilePath') as HTMLElement;
+      const restoreStatus = document.getElementById('restoreStatus') as HTMLElement;
+
+      chooseBackupBtn.addEventListener('click', async () => {
+        try {
+          // Open a native file dialog via the Rust backend
+          const response = await invoke<ApiResponse<{ path: string }>>('pick_backup_file');
+          if (response.success && response.data) {
+            selectedBackupPath = response.data.path;
+            restoreFilePath.textContent = selectedBackupPath;
+            restoreBackupBtn.disabled = false;
+          } else {
+            restoreStatus.textContent = 'No file selected';
+          }
+        } catch (error) {
+          console.error('File picker failed:', error);
+          restoreStatus.textContent = 'Could not open file picker';
+        }
+      });
+
+      restoreBackupBtn.addEventListener('click', async () => {
+        if (!selectedBackupPath) {
+          restoreStatus.textContent = 'Choose a backup file first';
+          return;
+        }
+
+        restoreBackupBtn.disabled = true;
+        restoreStatus.textContent = 'Restoring backup...';
+        try {
+          const response = await invoke<ApiResponse<{ restored: number }>>('restore_backup', { path: selectedBackupPath });
+          if (response.success && response.data) {
+            restoreStatus.textContent = `Restored ${response.data.restored} entries`;
+          } else {
+            restoreStatus.textContent = `Restore failed: ${response.error || 'unknown error'}`;
+          }
+        } catch (error) {
+          console.error('Restore failed:', error);
+          restoreStatus.textContent = 'Restore failed';
+        } finally {
+          restoreBackupBtn.disabled = false;
+        }
+      });
+
+      // ===== Sync =====
+      const syncNowBtn = document.getElementById('syncNowBtn') as HTMLButtonElement;
+      const syncStatus = document.getElementById('syncStatus') as HTMLElement;
+
+      syncNowBtn.addEventListener('click', async () => {
+        // Save settings first so the backend syncs with current values
+        await saveSyncSettings();
+
+        syncNowBtn.disabled = true;
+        syncStatus.textContent = 'Syncing...';
+        try {
+          const response = await invoke<ApiResponse<{ pushed: number; pulled: number }>>('sync_now');
+          if (response.success && response.data) {
+            syncStatus.textContent = `Sync complete: ${response.data.pushed} pushed, ${response.data.pulled} pulled`;
+          } else {
+            syncStatus.textContent = `Sync failed: ${response.error || 'unknown error'}`;
+          }
+        } catch (error) {
+          console.error('Sync failed:', error);
+          syncStatus.textContent = 'Sync failed';
+        } finally {
+          syncNowBtn.disabled = false;
+        }
+      });
+
+      // Save sync settings when form changes
+      const syncInputIds = ['syncEnabled', 'syncServerUrl', 'syncInterval', 'conflictResolution'];
+      syncInputIds.forEach(id => {
+        const input = document.getElementById(id);
+        input.addEventListener('change', saveSyncSettings);
+      });
+    }
+
+    // Persist sync settings to the Rust backend
+    async function saveSyncSettings() {
+      const settings = collectSettings();
+
+      try {
+        const response = await invoke<ApiResponse<void>>('save_sync_settings', { settings });
+        if (response.success) {
+          console.log('Sync settings saved');
+        } else {
+          showError('Failed to save sync settings');
+        }
+      } catch (error) {
+        console.error('Failed to save sync settings:', error);
+        showError('Failed to save sync settings');
+      }
+    }
+
+    // Show error message
+    function showError(message: string) {
+      const mainContent = document.getElementById('mainContent');
+      mainContent.innerHTML = `<div class="card" style="padding: 24px; text-align: center;">
+        <div style="font-size: 48px; margin-bottom: 16px;">⚠️</div>
+        <h3>Error</h3>
+        <p>${message}</p>
+      </div>`;
+    }
+  </script>
+</body>
+</html>

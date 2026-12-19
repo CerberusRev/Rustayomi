@@ -1,0 +1,3 @@
+-keep class com.tetsuyomi.extensions.ExtensionPlugin { *; }
+-keep class eu.kanade.tachiyomi.** { *; }
+-keep class uy.kohesive.injekt.** { *; }

@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tetsuyomi - Page Preview</title>
+  <link rel="stylesheet" href="/tauri/css/style.css">
+  <style>
+    /* Page Preview Screen Specific Styles - Material Design 3 Dark Theme */
+    :root {
+      --md-sys-color-on-primary: #ffffff;
+    }
+
+    /* Top app bar */
+    .preview-top-nav {
+      background-color: var(--md-sys-color-surface);
+      padding: 8px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      border-bottom: 1px solid var(--md-sys-color-surface-variant);
+      height: 56px;
+    }
+
+    .preview-top-nav .title {
+      font-size: 24px;
+      font-weight: 500;
+      color: var(--md-sys-color-on-surface);
+    }
+
+    .preview-top-nav .nav {
+      display: flex;
+      gap: 12px;
+    }
+
+    .preview-top-nav .nav a {
+      color: var(--md-sys-color-on-surface-variant);
+      font-size: 14px;
+      text-decoration: none;
+    }
+
+    .preview-top-nav .nav a:hover {
+      color: var(--md-sys-color-primary);
+    }
+
+    /* Thumbnail grid */
+    .thumbnail-grid {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    .thumbnail-grid.empty {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 200px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    /* Page card / thumbnail */
+    .page-card {
+      border: 1px solid var(--md-sys-color-surface-variant);
+      border-radius: 4px;
+      background-color: var(--md-sys-color-surface);
+      overflow: hidden;
+      aspect-ratio: 2 / 3;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+    }
+
+    .page-card:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    .page-card.selected {
+      border-color: var(--md-sys-color-primary);
+      box-shadow: 0 0 0 2px var(--md-sys-color-primary-container);
+    }
+
+    .page-card .thumbnail {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+
+    .page-card .placeholder {
+      width: 100%;
+      height: 100%;
+      background-color: var(--md-sys-color-surface-variant);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--md-sys-color-on-surface-variant);
+      font-size: 24px;
+    }
+
+    .page-card .info {
+      padding: 8px;
+      font-size: 11px;
+      color: var(--md-sys-color-on-surface-variant);
+      text-align: center;
+    }
+
+    /* Page navigation actions */
+    .page-actions {
+      display: flex;
+      gap: 8px;
+      margin: 16px 0;
+      justify-content: flex-end;
+    }
+
+    /* Empty state */
+    .empty-state-preview {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    /* Responsive */
+    @media (max-width: 600px) {
+      .preview-top-nav .nav {
+        display: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="root">
+    <!-- Top App Bar -->
+    <header class="preview-top-nav">
+      <div class="title">Page Preview</div>
+      <div class="nav">
+        <a href="#" id="prevPageBtn">← Prev</a>
+        <a href="#" id="nextPageBtn">Next →</a>
+      </div>
+    </header>
+
+    <!-- Thumbnail Grid -->
+    <section class="thumbnail-grid" id="thumbnailGrid">
+      <!-- Page cards rendered here -->
+      <div class="empty-state-preview" id="emptyState">
+        <div style="font-size: 48px; margin-bottom: 16px;">📖</div>
+        <h3>No pages loaded</h3>
+        <p>Select a manga to view page thumbnails.</p>
+      </div>
+    </section>
+
+    <!-- Page Navigation Actions -->
+    <div class="page-actions">
+      <button class="btn btn-secondary" id="prevPageBtn">← Prev</button>
+      <button class="btn" id="nextPageBtn">Next →</button>
+    </div>
+  </div>
+
+  <script type="module">
+    import { invoke } from '@tauri/api/tauri';
+
+    // Type definitions
+    export type Page = {
+      id: string;
+      file_path: string;
+      page_number: number;
+      thumbnail_path: string | null;
+    };
+
+    export type Manga = {
+      id: number;
+      title: string;
+    };
+
+    export type ApiResponse<T> = {
+      success: boolean;
+      data?: T;
+      error?: string;
+    };
+
+    // State
+    let allPages: Page[] = [];
+    let currentMangaId: number | null = null;
+    let currentPageIndex: number = 0;
+
+    // Initialize on DOMContentLoaded
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Try to load pages for the current manga
+      await loadPages();
+
+      setupEventListeners();
+    });
+
+    // Load pages for current manga
+    async function loadPages() {
+      // For demo, try to load pages - in real app this would use manga ID
+      try {
+        const response = await invoke<ApiResponse<Page[]>>('list_pages', { manga_id: 1 });
+        console.log('Pages loaded:', response);
+
+        if (response.success && response.data) {
+          allPages = response.data;
+          renderPages(allPages);
+          updateNavState();
+        } else {
+          showEmptyState();
+        }
+      } catch (error) {
+        console.error('Failed to load pages:', error);
+        showEmptyState();
+      }
+    }
+
+    // Render pages/thumbnails
+    function renderPages(pages: Page[]) {
+      const grid = document.getElementById('thumbnailGrid');
+      const emptyState = document.getElementById('emptyState');
+
+      if (pages.length === 0) {
+        grid.style.display = 'none';
+        emptyState.style.display = 'block';
+        return;
+      }
+
+      grid.style.display = 'grid';
+      emptyState.style.display = 'none';
+
+      // Grid layout based on screen width
+      let gridTemplate;
+      if (window.innerWidth >= 1000) {
+        gridTemplate = 'repeat(auto-fill, minmax(120px, 1fr))';
+      } else if (window.innerWidth >= 600) {
+        gridTemplate = 'repeat(auto-fill, minmax(80px, 1fr))';
+      } else {
+        gridTemplate = '1fr';
+      }
+
+      grid.style.gridTemplateColumns = gridTemplate;
+
+      grid.innerHTML = pages.map((page, index) => `
+        <div class="page-card${index === currentPageIndex ? ' selected' : ''}" data-page-id="${page.id}" data-index="${index}">
+          ${page.thumbnail_path ? `
+            <img class="thumbnail" src="${page.thumbnail_path}" alt="" onerror="this.style.display='none'; this.parentElement.classList.add('placeholder')">
+          ` : '<div class="placeholder">•</div>'}
+          <div class="info">Page ${page.page_number}</div>
+        </div>
+      `).join('');
+
+      // Add click handlers
+      setupPageClicks();
+    }
+
+    function setupPageClicks() {
+      document.querySelectorAll('.page-card').forEach(card => {
+        card.addEventListener('click', (e) => {
+          // Remove selected from all
+          document.querySelectorAll('.page-card').forEach(c => {
+            c.classList.remove('selected');
+          });
+          // Add to clicked
+          card.classList.add('selected');
+          currentPageIndex = parseInt(card.dataset.index);
+        });
+      });
+    }
+
+    // Update navigation button state
+    function updateNavState() {
+      const prevBtn = document.getElementById('prevPageBtn');
+      const nextBtn = document.getElementById('nextPageBtn');
+
+      if (prevBtn) {
+        prevBtn.disabled = currentPageIndex <= 0;
+        prevBtn.style.opacity = currentPageIndex <= 0 ? '0.5' : '1';
+      }
+
+      if (nextBtn) {
+        nextBtn.disabled = currentPageIndex >= allPages.length - 1;
+        nextBtn.style.opacity = currentPageIndex >= allPages.length - 1 ? '0.5' : '1';
+      }
+    }
+
+    // Show empty state
+    function showEmptyState() {
+      const grid = document.getElementById('thumbnailGrid');
+      const emptyState = document.getElementById('emptyState');
+
+      grid.style.display = 'none';
+      emptyState.style.display = 'block';
+    }
+
+    // Setup event listeners
+    function setupEventListeners() {
+      // Prev page button
+      const prevBtn = document.getElementById('prevPageBtn');
+      if (prevBtn) {
+        prevBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          if (currentPageIndex > 0) {
+            currentPageIndex--;
+            renderPages(allPages);
+            updateNavState();
+          }
+        });
+      }
+
+      // Next page button
+      const nextBtn = document.getElementById('nextPageBtn');
+      if (nextBtn) {
+        nextBtn.addEventListener('click', (e) => {
+          e.preventDefault();
+          if (currentPageIndex < allPages.length - 1) {
+            currentPageIndex++;
+            renderPages(allPages);
+            updateNavState();
+          }
+        });
+      }
+    }
+  </script>
+</body>
+</html>

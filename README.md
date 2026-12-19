@@ -1,9 +1,9 @@
-# Rustayomi
+# Tetsuyomi
 
 > **Note:** Currently, this project is **Linux Desktop only**. Windows and Android support are on the way!
 
 <p align="center">
-  <img src="Rustayomi-desktop/src-tauri/assets/logo.png" alt="Rustayomi Logo" width="160" height="160">
+  <img src="Tetsuyomi-desktop/src-tauri/assets/logo.png" alt="Tetsuyomi Logo" width="160" height="160">
 </p>
 
 <p align="center">
@@ -21,13 +21,13 @@
 
 ## Overview
 
-**Rustayomi** is a modern, cross-platform manga reader designed for performance, privacy, and local-first reliability. Built on a shared Rust core library (`rustayomi-core`) powering native Tauri 2 desktop apps and mobile ports, it brings the advanced features of TachiyomiSY and Mihon to a high-performance, memory-efficient stack.
+**Tetsuyomi** is a modern, cross-platform manga reader designed for performance, privacy, and local-first reliability. Built on a shared Rust core library (`tetsuyomi-core`) powering native Tauri 2 desktop apps and mobile ports, it brings the advanced features of TachiyomiSY and Mihon to a high-performance, memory-efficient stack.
 
 ---
 
 ## Features
 
-- **Blazing-Fast Core (`rustayomi-core`)**: Shared Rust library handling domain models, SQLite repositories, extensions, updates, and backup management.
+- **Blazing-Fast Core (`tetsuyomi-core`)**: Shared Rust library handling domain models, SQLite repositories, extensions, updates, and backup management.
 - **Local-First & Private**: All library data, reading progress, and backups stay 100% on your device, with no mandatory cloud accounts.
 - **Google Drive Cloud Sync & Backups**: Automated and manual local gzip backups with seamless one-click Google Drive upload, retention policy (keeping the last $N$ backups), and loopback OAuth flow. *(Note: Google Drive integration is currently a work in progress / experimental due to Google Cloud Console project setup hurdles).*
 - **Advanced Reading Modes**:
@@ -45,11 +45,11 @@
 ## Project Structure
 
 ```
-Rustayomi-repo/
-├── rustayomi-core/         # Shared Rust core library (domain models, SQLite repos, sync engine)
-├── Rustayomi-desktop/      # Cross-platform desktop shell (Tauri 2, Linux & Windows)
+Tetsuyomi-repo/
+├── tetsuyomi-core/         # Shared Rust core library (domain models, SQLite repos, sync engine)
+├── Tetsuyomi-desktop/      # Cross-platform desktop shell (Tauri 2, Linux & Windows)
 │   └── src-tauri/          # Tauri 2 desktop shell, MD3 HTML/JS UI, IPC commands
-├── Rustayomi-android/      # (Planned) Android port
+├── Tetsuyomi-android/      # Android port (Tauri 2 + Kotlin extension host)
 └── .github/workflows/      # CI / release pipeline
 ```
 
@@ -57,9 +57,9 @@ Rustayomi-repo/
 
 ## Architecture
 
-Rustayomi separates business logic from platform presentation:
-1. **`rustayomi-core`**: Pure Rust domain logic, `sqlx` SQLite data layer, backup serialization (protobuf-compatible gzip), Google Drive v3 REST API client, loopback OAuth server, and schedulers.
-2. **`src-tauri`**: Tauri 2 desktop window shell bridging the frontend HTML/CSS/JS SPA to `rustayomi-core` via type-safe `#[tauri::command]` IPC handlers.
+Tetsuyomi separates business logic from platform presentation:
+1. **`tetsuyomi-core`**: Pure Rust domain logic, `sqlx` SQLite data layer, backup serialization (protobuf-compatible gzip), Google Drive v3 REST API client, loopback OAuth server, and schedulers.
+2. **`src-tauri`**: Tauri 2 desktop window shell bridging the frontend HTML/CSS/JS SPA to `tetsuyomi-core` via type-safe `#[tauri::command]` IPC handlers.
 
 ---
 
@@ -75,11 +75,11 @@ Rustayomi separates business logic from platform presentation:
 
 ```bash
 # Build & test the shared core library
-cd Rustayomi-repo/rustayomi-core
+cd Tetsuyomi-repo/tetsuyomi-core
 cargo test
 
 # Build the Tauri desktop app (release bundles: AppImage, Deb, RPM, Pacman / NSIS)
-cd Rustayomi-repo/Rustayomi-desktop
+cd Tetsuyomi-repo/Tetsuyomi-desktop
 cargo tauri build --manifest-path src-tauri/Cargo.toml
 
 # Run in development mode

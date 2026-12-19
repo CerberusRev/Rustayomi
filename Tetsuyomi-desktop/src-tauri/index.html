@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tetsuyomi - Manga Reader</title>
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <div id="root">
+    <header class="top-nav">
+      <div class="title">Tetsuyomi</div>
+      <div class="search">
+        <input type="text" placeholder="Search manga..." id="searchInput">
+      </div>
+      <button class="btn btn-secondary" id="settingsBtn">Settings</button>
+    </header>
+    <main class="main-content">
+      <div class="empty-state" id="loadingState">
+        <div style="font-size: 48px; margin-bottom: 16px;">📚</div>
+        <h3>Loading...</h3>
+        <p>Connecting to library.</p>
+      </div>
+    </main>
+  </div>
+  <script type="module">
+    console.log('[DEBUG HTML] Page loaded, checking Tauri...');
+
+    // Visual debug log
+    function log(msg) {
+      const state = document.getElementById('loadingState');
+      if (state) state.innerHTML += '<div style="color:#0f0;font-size:12px;margin:4px;">' + msg + '</div>';
+      console.log('[DEBUG]', msg);
+    }
+
+    log('Page loaded, checking Tauri...');
+
+    if (window.__TAURI__) {
+      log('Tauri available: ' + Object.keys(window.__TAURI__).join(', '));
+      if (window.__TAURI__.invoke) {
+        log('invoke function exists, calling list_mangas...');
+        window.__TAURI__.invoke('list_mangas')
+          .then(r => {
+            log('SUCCESS: ' + JSON.stringify(r));
+            const state = document.getElementById('loadingState');
+            if (state) state.innerHTML = '<h3>Loaded! Got response:</h3><pre style="text-align:left;font-size:11px;">' + JSON.stringify(r, null, 2) + '</pre>';
+          })
+          .catch(e => {
+            log('ERROR: ' + e);
+            const state = document.getElementById('loadingState');
+            if (state) state.innerHTML = '<h3>ERROR:</h3><pre style="text-align:left;font-size:11px;">' + e + '</pre>';
+          });
+      } else {
+        log('ERROR: invoke NOT found');
+        const state = document.getElementById('loadingState');
+        if (state) state.innerHTML = '<h3>ERROR: invoke NOT found</h3>';
+      }
+    } else {
+      log('ERROR: window.__TAURI__ NOT available');
+      const state = document.getElementById('loadingState');
+      if (state) state.innerHTML = '<h3>ERROR: window.__TAURI__ NOT available</h3>';
+    }
+  </script>
+  <script type="module" src="assets/main.js"></script>
+</body>
+</html>

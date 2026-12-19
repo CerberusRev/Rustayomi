@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Onboarding</title>
+  <link rel="stylesheet" href="../css/style.css">
+</head>
+<body>
+  <div id="root">
+    <!-- Top navigation bar -->
+    <header class="top-nav">
+      <div class="title">Onboarding</div>
+      <div class="search">
+        <input type="text" placeholder "Welcome...">
+      </div>
+    </header>
+
+    <!-- Main content area -->
+    <main class="main-content">
+      <h2 class="settings-section-title">Welcome to Tetsuyomi</h2>
+
+      <!-- Onboarding steps -->
+      <div class="grid" id="onboardingSteps">
+        <div class="card">
+          <div class="title">1. Add Sources</div>
+          <p>Discover and add manga sources to start reading.</p>
+        </div>
+        <div class="card">
+          <div class="title">2. Browse Manga</div>
+          <p>Explore available manga from your added sources.</p>
+        </div>
+        <div class="card">
+          <div class="title">3. Start Reading</div>
+          <p>Begin reading your favorite manga.</p>
+        </div>
+      </div>
+
+      <!-- Skip button -->
+      <div class="settings-row">
+        <button class="btn-secondary" onclick="skipOnboarding()">Skip</button>
+      </div>
+
+      <!-- Get started button -->
+      <div class="settings-row">
+        <button class="btn-primary" onclick="getStarted()">Get Started</button>
+      </div>
+
+      <div class="settings-status" id="onboardingStatus"></div>
+    </main>
+  </div>
+
+  <script>
+    // Initialize onboarding
+    document.addEventListener('DOMContentLoaded', async () => {
+      // Would call go_to_first_run or similar from Rust backend
+      console.log('Onboarding would initialize from Rust backend');
+    });
+
+    function skipOnboarding() {
+      // TODO: Connect to Rust backend skip_onboarding command
+      alert('Would skip onboarding flow');
+      // Could set a flag in Rust to not show onboarding again
+    }
+
+    function getStarted() {
+      // TODO: Connect to Rust backend start_first_reading or similar
+      alert('Onboarding complete - would start Tetsuyomi');
+    }
+  </script>
+</body>
+</html>

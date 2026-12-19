@@ -1,0 +1,550 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tetsuyomi - Browse Source</title>
+  <link rel="stylesheet" href="/tauri/css/style.css">
+  <style>
+    /* Browse Source Screen Specific Styles - Material Design 3 Dark Theme */
+    :root {
+      --md-sys-color-on-primary: #ffffff;
+    }
+
+    /* Saved searches bar */
+    .saved-searches-bar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      padding: 8px 12px;
+      margin-bottom: 8px;
+    }
+
+    .saved-searches-bar .bar-label {
+      font-size: 13px;
+      color: var(--md-sys-color-on-surface-variant);
+      font-weight: 500;
+    }
+
+    /* Filter chips container */
+    .filter-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 16px;
+      padding: 8px;
+      background-color: var(--md-sys-color-surface);
+      border-radius: 8px;
+      border: 1px solid var(--md-sys-color-surface-variant);
+      align-items: center;
+    }
+
+    /* Filter chip */
+    .filter-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      background-color: var(--md-sys-color-surface-variant);
+      color: var(--md-sys-color-on-surface);
+      border-radius: 20px;
+      font-size: 13px;
+      font-weight: 500;
+      border: none;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+
+    .filter-chip:hover {
+      background-color: #353535;
+    }
+
+    .filter-chip.active {
+      background-color: var(--md-sys-color-primary);
+      color: var(--md-sys-color-on-primary);
+    }
+
+    .filter-chip .chip-clear {
+      font-size: 14px;
+      line-height: 1;
+      opacity: 0.7;
+    }
+
+    .filter-chip.active .chip-clear:hover {
+      opacity: 1;
+    }
+
+    /* Manga grid layout */
+    .manga-grid {
+      display: grid;
+      gap: 12px;
+      padding: 4px;
+    }
+
+    @media (min-width: 600px) {
+      .manga-grid {
+        grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      }
+    }
+
+    @media (min-width: 1000px) {
+      .manga-grid {
+        grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+      }
+    }
+
+    /* Manga card (poster style, like Mihon browse grid) */
+    .manga-card {
+      background-color: var(--md-sys-color-surface);
+      border-radius: 8px;
+      border: 1px solid var(--md-sys-color-surface-variant);
+      overflow: hidden;
+      cursor: pointer;
+      transition: transform 0.2s, box-shadow 0.2s;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .manga-card:hover {
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+      transform: translateY(-2px);
+    }
+
+    .manga-cover {
+      width: 100%;
+      aspect-ratio: 2 / 3;
+      background: var(--md-sys-color-surface-variant);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    .manga-card-info {
+      padding: 8px 10px;
+    }
+
+    .manga-title {
+      font-size: 14px;
+      font-weight: 500;
+      color: var(--md-sys-color-on-surface);
+      margin: 0 0 4px 0;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .manga-meta {
+      font-size: 12px;
+      color: var(--md-sys-color-on-surface-variant);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* Empty state */
+    .empty-state-browse {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    /* Loading state */
+    .loading-state {
+      text-align: center;
+      padding: 40px 20px;
+      color: var(--md-sys-color-on-surface-variant);
+    }
+
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border: 3px solid var(--md-sys-color-surface-variant);
+      border-top-color: var(--md-sys-color-secondary);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+      margin: 0 auto 12px auto;
+    }
+
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+  </style>
+</head>
+<body>
+  <div id="root">
+    <!-- Top App Bar -->
+    <header class="top-nav">
+      <button class="btn btn-secondary" id="backBtn" style="width: 40px; padding: 4px;">←</button>
+      <div class="title" id="sourceTitle">Browse Source</div>
+      <div class="search">
+        <input type="text" placeholder="Search this source..." id="browseSearchInput">
+      </div>
+    </header>
+
+    <!-- Saved searches bar -->
+    <div class="saved-searches-bar" id="savedSearchesBar">
+      <span class="bar-label">Saved searches:</span>
+      <div id="savedSearchChips" style="display: flex; gap: 6px; flex-wrap: wrap;">
+        <!-- Saved search chips rendered here -->
+      </div>
+      <button class="btn btn-secondary" id="saveSearchBtn" style="font-size: 12px; padding: 4px 10px; margin-left: auto;">Save current search</button>
+    </div>
+
+    <!-- Main Content -->
+    <main class="main-content" id="mainContent">
+      <!-- Filter chips -->
+      <div class="filter-chips" id="filterChips">
+        <!-- Filter chips rendered here by JS from the source's filter list -->
+      </div>
+
+      <!-- Loading state -->
+      <div class="loading-state" id="loadingState" style="display: none;">
+        <div class="spinner"></div>
+        <p>Loading manga...</p>
+      </div>
+
+      <!-- Manga grid -->
+      <div class="manga-grid" id="mangaGrid" style="display: none;">
+        <!-- Manga cards rendered here -->
+      </div>
+
+      <!-- Empty state -->
+      <div class="empty-state-browse" id="emptyStateBrowse" style="display: none;">
+        <div style="font-size: 48px; margin-bottom: 16px;">📖</div>
+        <h3>No manga found</h3>
+        <p>Try adjusting your search or filters.</p>
+      </div>
+    </main>
+  </div>
+
+  <script type="module">
+    import { invoke } from '@tauri/api/tauri';
+
+    // Type definitions
+    export type Manga = {
+      id: number;
+      title: string;
+      author: string;
+      status: string;
+      thumbnail: string;
+    };
+
+    export type SourceFilter = {
+      name: string;
+      type: 'text' | 'select' | 'tri-state' | 'sort';
+      values?: string[];
+      current: string | null;
+    };
+
+    export type SavedSearch = {
+      id: number;
+      sourceId: number;
+      name: string;
+      query: string;
+      filters: Record<string, string>;
+    };
+
+    export type ApiResponse<T> = {
+      success: boolean;
+      data?: T;
+      error?: string;
+    };
+
+    // State
+    let sourceId: number | null = null;
+    let sourceFilters: SourceFilter[] = [];
+    let savedSearches: SavedSearch[] = [];
+    let searchQuery: string = '';
+    let activeFilters: Record<string, string> = {};
+    let results: Manga[] = [];
+
+    // Initialize on DOMContentLoaded
+    document.addEventListener('DOMContentLoaded', async () => {
+      // In a real app the source id would come from the router / query params
+      const params = new URLSearchParams(window.location.search);
+      const idParam = params.get('sourceId');
+      sourceId = idParam ? parseInt(idParam) : 1;
+
+      setupEventListeners();
+      await loadSource(sourceId);
+      await loadSavedSearches(sourceId);
+    });
+
+    // Load source metadata (name + available filters)
+    async function loadSource(id: number) {
+      try {
+        const response = await invoke<ApiResponse<{ id: number; name: string; filters: SourceFilter[] }>>('get_source_details', { id });
+        if (response.success && response.data) {
+          document.getElementById('sourceTitle').textContent = response.data.name;
+          sourceFilters = response.data.filters || [];
+          renderFilterChips();
+          await runSearch();
+        } else {
+          showError(response.error || 'Source not found');
+        }
+      } catch (error) {
+        console.error('Failed to load source details:', error);
+        showError('Failed to load source details');
+      }
+    }
+
+    // Load saved searches for this source
+    async function loadSavedSearches(id: number) {
+      try {
+        const response = await invoke<ApiResponse<SavedSearch[]>>('list_saved_searches', { sourceId: id });
+        if (response.success && response.data) {
+          savedSearches = response.data;
+          renderSavedSearches();
+        }
+      } catch (error) {
+        console.error('Failed to load saved searches:', error);
+      }
+    }
+
+    // Parse a raw filter value into typed state.
+    // tri-state filters use "include" / "exclude" / null; select filters use the value; text is free-form.
+    function parseFilterValue(filter: SourceFilter, raw: string | null): string | null {
+      if (raw === null || raw === '' || raw === 'any') return null;
+      if (filter.type === 'tri-state') {
+        return raw === 'include' || raw === 'exclude' ? raw : null;
+      }
+      if (filter.type === 'select' || filter.type === 'sort') {
+        return filter.values && filter.values.includes(raw) ? raw : null;
+      }
+      return raw;
+    }
+
+    // Render filter chips from the source's filter list
+    function renderFilterChips() {
+      const container = document.getElementById('filterChips');
+
+      if (sourceFilters.length === 0) {
+        container.innerHTML = '<span style="font-size: 13px; color: var(--md-sys-color-on-surface-variant);">This source has no filters</span>';
+        return;
+      }
+
+      // First chip: reset all
+      let html = `<button class="filter-chip${Object.keys(activeFilters).length === 0 ? ' active' : ''}" data-reset="true">
+        All <span class="chip-clear" style="display: none;">×</span>
+      </button>`;
+
+      html += sourceFilters.map(filter => {
+        const activeValue = activeFilters[filter.name];
+        const isActive = activeValue !== undefined && activeValue !== null;
+        // Cycle through the filter's values on click
+        const nextValue = nextFilterValue(filter, activeValue ?? null);
+        const label = isActive ? `${filter.name}: ${activeValue}` : filter.name;
+        const dataValue = nextValue === null ? '' : nextValue;
+        return `<button class="filter-chip${isActive ? ' active' : ''}" data-filter="${filter.name}" data-next="${dataValue}">
+          ${label}${isActive ? ' <span class="chip-clear">×</span>' : ''}
+        </button>`;
+      }).join('');
+
+      container.innerHTML = html;
+    }
+
+    // Compute the next value in a filter's cycle
+    function nextFilterValue(filter: SourceFilter, current: string | null): string | null {
+      if (filter.type === 'tri-state') {
+        // any -> include -> exclude -> any
+        if (current === null) return 'include';
+        if (current === 'include') return 'exclude';
+        return null;
+      }
+      if ((filter.type === 'select' || filter.type === 'sort') && filter.values && filter.values.length > 0) {
+        if (current === null) return filter.values[0];
+        const idx = filter.values.indexOf(current);
+        return idx >= 0 && idx < filter.values.length - 1 ? filter.values[idx + 1] : null;
+      }
+      // text filters are handled via prompt on click
+      return current === null ? 'text' : null;
+    }
+
+    // Render saved searches
+    function renderSavedSearches() {
+      const container = document.getElementById('savedSearchChips');
+
+      if (savedSearches.length === 0) {
+        container.innerHTML = '<span style="font-size: 13px; color: var(--md-sys-color-on-surface-variant);">None yet</span>';
+        return;
+      }
+
+      container.innerHTML = savedSearches.map(saved => `
+        <span class="filter-chip" data-saved-id="${saved.id}" data-saved-name="${saved.name}" title="${saved.query}">
+          ${saved.name}
+        </span>
+      `).join('');
+    }
+
+    // Run search against the backend with current query + filters
+    async function runSearch() {
+      if (sourceId === null) return;
+
+      showLoading();
+
+      try {
+        const response = await invoke<ApiResponse<Manga[]>>('search_source_mangas', {
+          sourceId,
+          query: searchQuery,
+          filters: activeFilters,
+        });
+
+        if (response.success && response.data) {
+          results = response.data;
+          renderResults();
+        } else {
+          showError(response.error || 'Search failed');
+        }
+      } catch (error) {
+        console.error('Failed to search source:', error);
+        showError('Failed to search source');
+      }
+    }
+
+    // Render results grid
+    function renderResults() {
+      const grid = document.getElementById('mangaGrid');
+      const emptyState = document.getElementById('emptyStateBrowse');
+      const loading = document.getElementById('loadingState');
+
+      loading.style.display = 'none';
+
+      if (results.length === 0) {
+        grid.style.display = 'none';
+        emptyState.style.display = 'block';
+        return;
+      }
+
+      grid.style.display = 'grid';
+      emptyState.style.display = 'none';
+
+      grid.innerHTML = results.map(manga => `
+        <div class="manga-card" data-manga-id="${manga.id}">
+          <div class="manga-cover">${manga.thumbnail ? `<img src="${manga.thumbnail}" alt="" style="width: 100%; height: 100%; object-fit: cover;" onerror="this.style.display='none'">` : '📖'}</div>
+          <div class="manga-card-info">
+            <h3 class="manga-title">${manga.title}</h3>
+            <div class="manga-meta">${manga.author || 'Unknown author'}</div>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function showLoading() {
+      document.getElementById('mangaGrid').style.display = 'none';
+      document.getElementById('emptyStateBrowse').style.display = 'none';
+      document.getElementById('loadingState').style.display = 'block';
+    }
+
+    // Setup event listeners (delegated, so they survive re-renders)
+    function setupEventListeners() {
+      // Back button
+      document.getElementById('backBtn').addEventListener('click', () => window.history.back());
+
+      // Search input - debounced search
+      let searchTimer: number | undefined;
+      document.getElementById('browseSearchInput').addEventListener('input', (e) => {
+        searchQuery = (e.target as HTMLInputElement).value.trim();
+        window.clearTimeout(searchTimer);
+        searchTimer = window.setTimeout(runSearch, 400);
+      });
+
+      // Filter chips (delegated on container)
+      document.getElementById('filterChips').addEventListener('click', (e) => {
+        const chip = (e.target as HTMLElement).closest('.filter-chip') as HTMLElement | null;
+        if (!chip) return;
+
+        if (chip.dataset.reset === 'true') {
+          activeFilters = {};
+          renderFilterChips();
+          runSearch();
+          return;
+        }
+
+        const filterName = chip.dataset.filter;
+        if (!filterName) return;
+        const filter = sourceFilters.find(f => f.name === filterName);
+        if (!filter) return;
+
+        if (filter.type === 'text') {
+          const current = activeFilters[filterName] ?? '';
+          const input = window.prompt(`Filter by ${filterName}:`, current);
+          if (input === null) return; // cancelled
+          if (input === '') {
+            delete activeFilters[filterName];
+          } else {
+            activeFilters[filterName] = input;
+          }
+        } else {
+          const next = chip.dataset.next;
+          if (next === '' || next === undefined) {
+            delete activeFilters[filterName];
+          } else {
+            activeFilters[filterName] = parseFilterValue(filter, next) ?? '';
+          }
+        }
+        renderFilterChips();
+        runSearch();
+      });
+
+      // Saved search chips (delegated)
+      document.getElementById('savedSearchChips').addEventListener('click', (e) => {
+        const chip = (e.target as HTMLElement).closest('[data-saved-id]') as HTMLElement | null;
+        if (!chip) return;
+        const saved = savedSearches.find(s => s.id === parseInt(chip.dataset.savedId));
+        if (!saved) return;
+        // Restore saved search state
+        searchQuery = saved.query;
+        activeFilters = { ...saved.filters };
+        (document.getElementById('browseSearchInput') as HTMLInputElement).value = saved.query;
+        renderFilterChips();
+        runSearch();
+      });
+
+      // Save current search button
+      document.getElementById('saveSearchBtn').addEventListener('click', async () => {
+        if (sourceId === null) return;
+        const name = window.prompt('Name for this search:', searchQuery || 'Untitled');
+        if (!name) return;
+        try {
+          const response = await invoke<ApiResponse<SavedSearch>>('save_search', {
+            sourceId,
+            name,
+            query: searchQuery,
+            filters: activeFilters,
+          });
+          if (response.success && response.data) {
+            savedSearches.push(response.data);
+            renderSavedSearches();
+          } else {
+            console.error('Failed to save search:', response.error);
+          }
+        } catch (error) {
+          console.error('Failed to save search:', error);
+        }
+      });
+
+      // Manga cards (delegated on grid)
+      document.getElementById('mangaGrid').addEventListener('click', (e) => {
+        const card = (e.target as HTMLElement).closest('.manga-card') as HTMLElement | null;
+        if (!card) return;
+        const mangaId = parseInt(card.dataset.mangaId);
+        console.log('Open manga:', mangaId);
+        // TODO: Navigate to manga-detail.html with this id
+      });
+    }
+
+    // Show error state
+    function showError(message: string) {
+      document.getElementById('loadingState').style.display = 'none';
+      const grid = document.getElementById('mangaGrid');
+      const emptyState = document.getElementById('emptyStateBrowse');
+      grid.style.display = 'none';
+      emptyState.style.display = 'block';
+      emptyState.querySelector('p').textContent = message;
+    }
+  </script>
+</body>
+</html>

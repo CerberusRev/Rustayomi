@@ -517,9 +517,19 @@
     </div>
     <div class="sheet-body">
       <div id="extension-sheet-trust" class="trust-box" hidden>
-        <p class="trust-label">Verify signer before enabling sources</p>
-        <code id="extension-sheet-signer" class="signer-code"></code>
-        <button id="extension-sheet-trust-btn" class="primary-pill-btn" type="button">Trust signer</button>
+        <div id="extension-sheet-trust-badge" class="trust-badge"></div>
+        <p id="extension-sheet-trust-label" class="trust-label">Verify signer before enabling sources</p>
+        <details class="signer-details">
+          <summary class="signer-summary">
+            <span id="extension-sheet-signer-short">SHA-256</span>
+            <button id="extension-sheet-copy-signer" class="text-action-btn signer-copy-btn" type="button">Copy</button>
+          </summary>
+          <code id="extension-sheet-signer" class="signer-code"></code>
+        </details>
+        <div class="trust-card-actions">
+          <button id="extension-sheet-trust-all-btn" class="primary-pill-btn" type="button">Trust signer</button>
+          <button id="extension-sheet-trust-btn" class="tonal-pill-btn" type="button">This extension only</button>
+        </div>
       </div>
       <p id="extension-sheet-error" class="error-banner" hidden></p>
       <div class="sheet-actions-bar">

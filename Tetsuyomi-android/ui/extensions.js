@@ -70,7 +70,7 @@ function pillButton(label, className, callback) {
   return button;
 }
 
-export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadgeChange, getAppSettings }) {
+export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadgeChange, getAppSettings, showToast }) {
   const byId = id => document.getElementById(id);
   const form = byId("repo-form");
   const input = byId("repo-url");
@@ -101,7 +101,12 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
   const extSheetTitle = byId("extension-sheet-title");
   const extSheetMeta = byId("extension-sheet-meta");
   const extSheetTrust = byId("extension-sheet-trust");
+  const extSheetTrustBadge = byId("extension-sheet-trust-badge");
+  const extSheetTrustLabel = byId("extension-sheet-trust-label");
+  const extSheetSignerShort = byId("extension-sheet-signer-short");
+  const extSheetCopySigner = byId("extension-sheet-copy-signer");
   const extSheetSigner = byId("extension-sheet-signer");
+  const extSheetTrustAllBtn = byId("extension-sheet-trust-all-btn");
   const extSheetTrustBtn = byId("extension-sheet-trust-btn");
   const extSheetError = byId("extension-sheet-error");
   const extSheetSourceCount = byId("extension-sheet-source-count");
@@ -116,12 +121,95 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
 
   let repositories = storedList(repositoriesKey);
   let installed = [];
+  let trustedSigners = [];
   let catalog;
   let requestId = 0;
   let limit = pageSize;
   let activeLang = "all-langs";
   let activeBrowseTab = "sources";
   let openExtensionPkg = null;
+
+  function shortKey(key) {
+    if (!key) return "";
+    const clean = String(key).trim();
+    if (clean.length <= 16) return clean;
+    return `${clean.slice(0, 8)}…${clean.slice(-7)}`;
+  }
+
+  function hostOf(url) {
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return "";
+    }
+  }
+
+  async function copyFingerprint(signer) {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(signer);
+        showToast?.("Copied SHA-256 fingerprint");
+        return;
+      }
+    } catch {
+      // Fallback below.
+    }
+    const ta = document.createElement("textarea");
+    ta.value = signer;
+    document.body.append(ta);
+    ta.select();
+    try {
+      document.execCommand("copy");
+      showToast?.("Copied SHA-256 fingerprint");
+    } catch {
+      showToast?.("Could not copy fingerprint", true);
+    }
+    ta.remove();
+  }
+
+  function describeSigner(signer, excludePkg = null) {
+    const norm = String(signer || "").toLowerCase();
+    const matchedRepo = repositories.find(r => String(r.signingKey || "").toLowerCase() === norm)
+      || (catalog && String(catalog.signingKey || "").toLowerCase() === norm
+        ? { name: catalog.name, url: catalog.url, host: hostOf(catalog.url), signingKey: catalog.signingKey }
+        : null);
+    const siblingCount = installed.filter(ext =>
+      ext.packageName !== excludePkg && ext.trusted && String(ext.signer || "").toLowerCase() === norm
+    ).length;
+
+    if (matchedRepo) {
+      const host = matchedRepo.host || hostOf(matchedRepo.url);
+      const repoLabel = host ? `${matchedRepo.name} (${host})` : matchedRepo.name;
+      return {
+        verified: true,
+        matchedRepo,
+        siblingCount,
+        badgeText: `✓ Matches repo "${repoLabel}"`,
+        helperText: siblingCount > 0
+          ? `Cryptographically verified against ${matchedRepo.name} and matches ${siblingCount} trusted extension${siblingCount === 1 ? "" : "s"}.`
+          : `Cryptographically verified against the signing key pinned when you added ${matchedRepo.name}.`,
+        trustAllLabel: `Trust all from ${matchedRepo.name}`,
+      };
+    }
+    if (siblingCount > 0) {
+      return {
+        verified: true,
+        matchedRepo: null,
+        siblingCount,
+        badgeText: `✓ Same signer as ${siblingCount} trusted extension${siblingCount === 1 ? "" : "s"}`,
+        helperText: "Matches the signing certificate of extensions you have already trusted.",
+        trustAllLabel: "Trust all with this signer",
+      };
+    }
+    return {
+      verified: false,
+      matchedRepo: null,
+      siblingCount: 0,
+      badgeText: "Unrecognized signer",
+      helperText: "This certificate does not match any pinned repository yet. Verify the SHA-256 fingerprint before trusting.",
+      trustAllLabel: "Trust signer",
+    };
+  }
 
   function setStatus(message = "") {
     status.textContent = message;
@@ -194,7 +282,11 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
       const main = document.createElement("button");
       main.type = "button";
       main.className = "list-row-main";
-      main.append(avatar(repo.name), copyBlock(repo.name, repo.url));
+      const host = repo.host || hostOf(repo.url);
+      const detail = repo.signingKey
+        ? `${host || repo.url} · Key ${shortKey(repo.signingKey)}`
+        : repo.url;
+      main.append(avatar(repo.name), copyBlock(repo.name, detail));
       main.onclick = () => {
         closeSheets();
         setBrowseTab("extensions");
@@ -230,13 +322,28 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
     try {
       const loaded = await invoke("fetch_extension_catalog", { address });
       if (token !== requestId) return;
-      if (add) {
-        const updated = [...repositories.filter(repo => repo.url !== loaded.url), {
-          url: loaded.url, name: loaded.name,
-        }];
+
+      const existing = repositories.find(repo => repo.url === loaded.url);
+      if (existing && existing.signingKey && loaded.signingKey &&
+        existing.signingKey.toLowerCase() !== loaded.signingKey.toLowerCase()) {
+        setStatus(
+          `Security warning: "${existing.name}" changed its signing key (${shortKey(existing.signingKey)} → ${shortKey(loaded.signingKey)}). Remove and re-add this repository only if you verified this key rotation.`
+        );
+        return;
+      }
+
+      if (add || (existing && !existing.signingKey && loaded.signingKey)) {
+        const pinnedRepo = {
+          url: loaded.url,
+          name: loaded.name,
+          host: hostOf(loaded.url),
+          signingKey: loaded.signingKey || existing?.signingKey || "",
+          pinnedAt: existing?.pinnedAt || Date.now(),
+        };
+        const updated = [...repositories.filter(repo => repo.url !== loaded.url), pinnedRepo];
         if (!store(repositoriesKey, updated)) return;
         repositories = updated;
-        input.value = "";
+        if (add) input.value = "";
         renderRepositories();
       }
       catalog = loaded;
@@ -247,8 +354,10 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
         ? ""
         : "This repository contains no APK extensions.");
       renderLangChips();
+      renderInstalled();
       renderCatalog();
       renderSources();
+      if (openExtensionPkg) renderExtensionSheet(openExtensionPkg);
       emitBadge();
       if (add) {
         closeSheets();
@@ -262,6 +371,7 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
   async function updateInstalled() {
     const result = await invoke("manage_extension", { action: "list", args: {} });
     installed = result.extensions || [];
+    trustedSigners = Array.isArray(result.trustedSigners) ? result.trustedSigners : [];
     renderSources();
     renderLangChips();
     renderInstalled();
@@ -463,22 +573,52 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
 
     trustSection.hidden = !untrusted.length;
     for (const ext of untrusted) {
+      const info = describeSigner(ext.signer, ext.packageName);
       const card = document.createElement("li");
-      card.className = "trust-card";
+      card.className = info.verified ? "trust-card is-verified" : "trust-card";
       const top = document.createElement("div");
       top.className = "trust-card-top";
       top.append(copyBlock(ext.name, ext.version ? `v${ext.version} · Trust required` : "Trust required"));
+
+      const badge = document.createElement("div");
+      badge.className = info.verified ? "trust-badge verified" : "trust-badge caution";
+      badge.textContent = info.badgeText;
+
+      const helper = document.createElement("p");
+      helper.className = "trust-label";
+      helper.textContent = info.helperText;
+
+      const details = document.createElement("details");
+      details.className = "signer-details";
+      const summary = document.createElement("summary");
+      summary.className = "signer-summary";
+      const shortSpan = document.createElement("span");
+      shortSpan.textContent = `SHA-256 · ${shortKey(ext.signer)}`;
+      const copyBtn = document.createElement("button");
+      copyBtn.type = "button";
+      copyBtn.className = "text-action-btn signer-copy-btn";
+      copyBtn.textContent = "Copy";
+      copyBtn.onclick = e => {
+        e.preventDefault();
+        e.stopPropagation();
+        copyFingerprint(ext.signer);
+      };
+      summary.append(shortSpan, copyBtn);
       const code = document.createElement("code");
       code.className = "signer-code";
-      code.textContent = `SHA-256 ${ext.signer}`;
+      code.textContent = ext.signer;
+      details.append(summary, code);
+
       const actions = document.createElement("div");
       actions.className = "trust-card-actions";
-      const trustBtn = pillButton("Trust signer", "primary-pill-btn", () =>
-        manage(trustBtn, "trust", { packageName: ext.packageName, signer: ext.signer }));
+      const trustAllBtn = pillButton(info.trustAllLabel, "primary-pill-btn", () =>
+        manage(trustAllBtn, "trust", { packageName: ext.packageName, signer: ext.signer, trustAllBySigner: true }));
+      const trustOneBtn = pillButton("This extension only", "tonal-pill-btn", () =>
+        manage(trustOneBtn, "trust", { packageName: ext.packageName, signer: ext.signer, trustAllBySigner: false }));
       const removeBtn = pillButton("Uninstall", "danger-pill-btn", () =>
         manage(removeBtn, "remove", { packageName: ext.packageName }));
-      actions.append(trustBtn, removeBtn);
-      card.append(top, code, actions);
+      actions.append(trustAllBtn, trustOneBtn, removeBtn);
+      card.append(top, badge, helper, details, actions);
       trustList.append(card);
     }
 
@@ -528,15 +668,36 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
     const ext = installed.find(item => item.packageName === packageName);
     if (!ext) return;
     extSheetTitle.textContent = ext.name;
-    extSheetMeta.textContent = [ext.version ? `v${ext.version}` : "", ext.trusted ? "Trusted" : "Trust required"].filter(Boolean).join(" · ");
+    const signerInfo = ext.signer ? describeSigner(ext.signer, ext.packageName) : null;
+    const trustLabel = ext.trusted
+      ? (signerInfo?.matchedRepo ? `Verified (${signerInfo.matchedRepo.name})` : "Trusted")
+      : "Trust required";
+    extSheetMeta.textContent = [ext.version ? `v${ext.version}` : "", trustLabel].filter(Boolean).join(" · ");
 
     const needsTrust = !ext.trusted && Boolean(ext.signer);
     extSheetTrust.hidden = !needsTrust;
-    if (needsTrust) {
-      extSheetSigner.textContent = `SHA-256 ${ext.signer}`;
+    if (needsTrust && signerInfo) {
+      extSheetTrust.className = signerInfo.verified ? "trust-box is-verified" : "trust-box is-caution";
+      extSheetTrustBadge.className = signerInfo.verified ? "trust-badge verified" : "trust-badge caution";
+      extSheetTrustBadge.textContent = signerInfo.badgeText;
+      extSheetTrustLabel.textContent = signerInfo.helperText;
+      extSheetSignerShort.textContent = `SHA-256 · ${shortKey(ext.signer)}`;
+      extSheetSigner.textContent = ext.signer;
+      extSheetCopySigner.onclick = e => {
+        e.preventDefault();
+        e.stopPropagation();
+        copyFingerprint(ext.signer);
+      };
+      extSheetTrustAllBtn.textContent = signerInfo.trustAllLabel;
+      extSheetTrustAllBtn.onclick = () => manage(extSheetTrustAllBtn, "trust", {
+        packageName: ext.packageName,
+        signer: ext.signer,
+        trustAllBySigner: true,
+      });
       extSheetTrustBtn.onclick = () => manage(extSheetTrustBtn, "trust", {
         packageName: ext.packageName,
         signer: ext.signer,
+        trustAllBySigner: false,
       });
     }
 
@@ -695,6 +856,9 @@ export function setupExtensions(invoke, { browse, openSheet, closeSheets, onBadg
     },
     enabledCount() {
       return enabledSources().length;
+    },
+    trustedSignerCount() {
+      return trustedSigners.length;
     },
   };
 }

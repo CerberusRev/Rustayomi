@@ -2402,6 +2402,7 @@ const extensionsApi = setupExtensions(invoke, {
   browse: source => navigate({ kind: "browse", source, query: "" }),
   openSheet,
   closeSheets,
+  showToast,
   getAppSettings: () => appSettings,
   onBadgeChange: count => {
     const navBadge = byId("browse-badge");
@@ -2631,7 +2632,17 @@ const settingsApi = setupSettings({
       historyCount: progress.history.length,
       readChaptersCount: Object.keys(progress.finished || {}).length,
       repositories: readStorage("tetsuyomi.extensionRepositories", []).length,
+      trustedSignersCount: extensionsApi.trustedSignerCount(),
     };
+  },
+  revokeAllTrust: async () => {
+    try {
+      const res = await invoke("host_utility", { action: "revoke_all_trust" });
+      extensionsApi.refresh();
+      showToast(`Revoked ${res?.revoked || 0} trusted extension/signer record(s)`);
+    } catch (error) {
+      showToast(String(error), true);
+    }
   },
   clearHistory: () => {
     const state = savedProgress();

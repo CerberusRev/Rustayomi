@@ -113,6 +113,7 @@ class ExtensionPlugin(private val hostActivity: Activity) : Plugin(hostActivity)
     private suspend fun dispatchCommand(args: JSONObject): Any {
         val command = args.getString("operation")
         if (command == "list") return extensions.list()
+        if (command == "revoke_all_trust") return extensions.revokeAllTrust()
         if (command == "download_service") {
             val state = args.optString("state", "update")
             if (state == "stop") {
@@ -275,7 +276,7 @@ class ExtensionPlugin(private val hostActivity: Activity) : Plugin(hostActivity)
                 return installed
             }
             "state" -> return extensions.state(pkg)
-            "trust" -> return extensions.trust(pkg, args.getString("signer"))
+            "trust" -> return extensions.trust(pkg, args.getString("signer"), args.optBoolean("trustAllBySigner", false))
             "enable" -> return extensions.setEnabled(pkg, args.getString("sourceId"), args.getBoolean("enabled"))
             "remove" -> {
                 extensions.forget(pkg)

@@ -63,24 +63,36 @@ internal class InstalledExtensions(private val context: Context) {
     }
 
     @Synchronized
-    fun list(): Map<String, Any> = mapOf("extensions" to root.listFiles().orEmpty()
-        .filter { it.name.startsWith("eu.kanade.tachiyomi.extension.") && it.extension == "apk" }
-        .map { file ->
-            val pkg = file.nameWithoutExtension
-            try {
-                state(pkg) + mapOf("packageName" to pkg)
-            } catch (error: Exception) {
-                mapOf("packageName" to pkg, "name" to pkg.substringAfterLast('.'), "error" to (error.message ?: "Invalid extension."))
-            }
-        }.sortedBy { it["name"].toString() })
+    fun list(): Map<String, Any> {
+        val trustedSigners = settings.all.entries
+            .filter { it.key.startsWith("trusted_signer:") && it.value == true }
+            .map { it.key.removePrefix("trusted_signer:") }
+            .sorted()
+        val extensions = root.listFiles().orEmpty()
+            .filter { it.name.startsWith("eu.kanade.tachiyomi.extension.") && it.extension == "apk" }
+            .map { file ->
+                val pkg = file.nameWithoutExtension
+                try {
+                    state(pkg) + mapOf("packageName" to pkg)
+                } catch (error: Exception) {
+                    mapOf("packageName" to pkg, "name" to pkg.substringAfterLast('.'), "error" to (error.message ?: "Invalid extension."))
+                }
+            }.sortedBy { it["name"].toString() }
+        return mapOf("extensions" to extensions, "trustedSigners" to trustedSigners)
+    }
 
     @Synchronized
     fun state(packageName: String): Map<String, Any> {
         if (!packageFile(packageName).isFile) return mapOf("installed" to false)
         val apk = installed(packageName)
-        val trusted = settings.getString("trust:$packageName", null) == apk.signer
+        val bySigner = settings.getBoolean("trusted_signer:${apk.signer}", false)
+        val trusted = bySigner || settings.getString("trust:$packageName", null) == apk.signer
         val state = mutableMapOf<String, Any>(
-            "installed" to true, "trusted" to trusted, "signer" to apk.signer, "version" to apk.version,
+            "installed" to true,
+            "trusted" to trusted,
+            "trustedBySigner" to bySigner,
+            "signer" to apk.signer,
+            "version" to apk.version,
             "name" to apk.label,
         )
         if (trusted) {
@@ -101,11 +113,30 @@ internal class InstalledExtensions(private val context: Context) {
     }
 
     @Synchronized
-    fun trust(packageName: String, signer: String): Map<String, Any> {
+    fun trust(packageName: String, signer: String, trustAllBySigner: Boolean = false): Map<String, Any> {
         val apk = installed(packageName)
         require(apk.signer == signer) { "The APK signer changed. Review the installed package again." }
-        check(settings.edit().putString("trust:$packageName", signer).commit()) { "Could not save extension trust." }
+        val edit = settings.edit().putString("trust:$packageName", signer)
+        if (trustAllBySigner) {
+            edit.putBoolean("trusted_signer:$signer", true)
+        }
+        check(edit.commit()) { "Could not save extension trust." }
         return state(packageName)
+    }
+
+    @Synchronized
+    fun revokeAllTrust(): Map<String, Any> {
+        val edit = settings.edit()
+        var revoked = 0
+        settings.all.keys
+            .filter { it.startsWith("trust:") || it.startsWith("trusted_signer:") }
+            .forEach {
+                edit.remove(it)
+                revoked++
+            }
+        check(edit.commit()) { "Could not revoke extension trust." }
+        loaded.evictAll()
+        return mapOf("revoked" to revoked)
     }
 
     @Synchronized
@@ -136,7 +167,9 @@ internal class InstalledExtensions(private val context: Context) {
     private fun enabled(name: String, id: String) = settings.getBoolean("enabled:$name:$id", false)
 
     private fun trusted(name: String): InstalledApk = installed(name).also {
-        check(settings.getString("trust:$name", null) == it.signer) { "Trust this extension before using it." }
+        val ok = settings.getBoolean("trusted_signer:${it.signer}", false) ||
+            settings.getString("trust:$name", null) == it.signer
+        check(ok) { "Trust this extension before using it." }
     }
 
     private fun installed(name: String): InstalledApk = verified.get(name) ?: inspect(packageFile(name)).also {

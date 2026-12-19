@@ -1288,15 +1288,27 @@ export function setupSettings(ctx) {
         group: "Extensions",
         type: "info",
         title: "Extension isolation & trust",
-        subtitle: "Extensions install privately inside app storage, verify repository SHA-256 signers, and require explicit signer trust + per-source opt-in.",
+        subtitle: `${stats.trustedSignersCount || 0} trusted repository signer(s) · Extensions verify against pinned repository SHA-256 keys before loading.`,
       },
       {
         category: "security",
         group: "Extensions",
         type: "action",
         title: "Review installed extensions",
-        subtitle: "Inspect signers or uninstall extensions",
+        subtitle: "Inspect verified signers or uninstall extensions",
         onClick: () => ctx.navigate({ kind: "browse-hub", tab: "extensions" }),
+      },
+      {
+        category: "security",
+        group: "Extensions",
+        type: "action",
+        danger: true,
+        title: "Revoke all trusted extensions",
+        subtitle: "Clear all trusted repository signers and per-extension approvals",
+        onClick: async () => {
+          await ctx.revokeAllTrust();
+          render();
+        },
       },
 
       // ==================== ADVANCED ====================
@@ -1365,6 +1377,18 @@ export function setupSettings(ctx) {
         onClick: () => {
           ctx.clearMangaMeta();
           ctx.showToast("Cleared cached metadata");
+        },
+      },
+      {
+        category: "advanced",
+        group: "Data management",
+        type: "action",
+        danger: true,
+        title: "Revoke all trusted extensions",
+        subtitle: "Require re-approval before loading any installed extensions",
+        onClick: async () => {
+          await ctx.revokeAllTrust();
+          render();
         },
       },
       {

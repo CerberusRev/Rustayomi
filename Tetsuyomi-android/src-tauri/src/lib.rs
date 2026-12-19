@@ -110,7 +110,8 @@ async fn host_utility(app: AppHandle, action: String, payload: Option<Value>) ->
         | "set_notification_privacy"
         | "open_notification_settings"
         | "open_battery_settings"
-        | "check_network" => {
+        | "check_network"
+        | "revoke_all_trust" => {
             let args = match payload {
                 Some(Value::Object(map)) => Value::Object(map),
                 _ => json!({}),

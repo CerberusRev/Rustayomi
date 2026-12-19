@@ -437,9 +437,13 @@ main {
 body[data-view="chapters"] main,
 body[data-view="browse"] main,
 body[data-view="downloads"] main,
-body[data-view="settings"] main {
+body[data-view="settings"] main,
+body[data-view="hidden-library"] main {
   padding-bottom: max(1.75rem, env(safe-area-inset-bottom));
 }
+
+.pin-form { display: grid; gap: 0.75rem; }
+.tile-cover-btn { user-select: none; -webkit-user-select: none; }
 
 /* Yokai Settings Screen */
 .settings-view { display: grid; gap: 0.4rem; }

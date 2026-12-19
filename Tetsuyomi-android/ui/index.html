@@ -47,6 +47,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="19" r="1.7" fill="currentColor"/></svg>
           </button>
           <div id="overflow-menu" class="popup-menu" role="menu" hidden>
+            <button type="button" role="menuitem" data-menu="hidden-library" id="menu-hidden-library">Hidden library</button>
             <button type="button" role="menuitem" data-menu="settings">Settings</button>
             <button type="button" role="menuitem" data-menu="downloads">Downloads</button>
             <button type="button" role="menuitem" data-menu="repos">Extension repositories</button>
@@ -212,7 +213,8 @@
         <button id="start-reading" class="primary-pill-btn manga-read-btn" type="button" hidden></button>
       </div>
       <div id="manga-categories-row" class="manga-categories-row" hidden>
-        <button id="manga-category-btn" class="tonal-pill-btn manga-cat-btn" type="button">Categories</button>
+        <button id="manga-category-btn" class="tonal-pill-btn manga-cat-btn" type="button" hidden>Categories</button>
+        <button id="manga-hide-btn" class="tonal-pill-btn manga-cat-btn" type="button" hidden>Move to Hidden</button>
       </div>
       <div id="synopsis-wrap" class="synopsis-wrap" hidden>
         <p id="manga-description" class="synopsis-text collapsed"></p>
@@ -256,6 +258,14 @@
       <div class="empty-actions">
         <button id="library-empty-browse" class="primary-pill-btn" type="button">Browse sources</button>
       </div>
+    </div>
+
+    <div id="hidden-library-empty" class="empty-state" hidden>
+      <div class="empty-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24"><path d="M12 3 5 6v6c0 4.6 3 8.2 7 9.5 4-1.3 7-4.9 7-9.5V6l-7-3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M9.5 11.5v-1a2.5 2.5 0 0 1 5 0v1m-6 0h7v4.5h-7v-4.5Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
+      </div>
+      <h2>Hidden library is empty</h2>
+      <p>Long-press any cover in your main library and choose "Move to Hidden library" to keep titles separate and out of Recents.</p>
     </div>
 
     <ul id="results" class="results"></ul>
@@ -608,6 +618,55 @@
     <div class="sheet-footer">
       <button id="source-filter-reset" class="tonal-pill-btn" type="button">Reset</button>
       <button id="source-filter-apply" class="primary-pill-btn" type="button">Filter</button>
+    </div>
+  </aside>
+
+  <!-- Library Manga Long-Press Action Sheet -->
+  <aside id="manga-action-sheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="manga-action-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <div class="sheet-title-stack">
+        <h2 id="manga-action-title">Series options</h2>
+        <span id="manga-action-subtitle" class="sheet-subtitle"></span>
+      </div>
+      <button type="button" class="icon-btn small-icon-btn sheet-close" data-close-sheet aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <div class="sheet-radio-list">
+        <button id="manga-act-open" type="button" class="sheet-option"><span>Open details</span></button>
+        <button id="manga-act-resume" type="button" class="sheet-option"><span>Continue reading</span></button>
+        <button id="manga-act-toggle-hidden" type="button" class="sheet-option"><span id="manga-act-hidden-label">Move to Hidden library</span></button>
+        <button id="manga-act-categories" type="button" class="sheet-option" hidden><span>Set categories…</span></button>
+        <button id="manga-act-remove" type="button" class="sheet-option sheet-option-danger"><span>Remove from library</span></button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Hidden Library PIN Prompt Bottom Sheet -->
+  <aside id="pin-sheet" class="bottom-sheet" role="dialog" aria-modal="true" aria-labelledby="pin-sheet-title" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-header">
+      <div class="sheet-title-stack">
+        <h2 id="pin-sheet-title">Hidden library PIN</h2>
+        <span id="pin-sheet-subtitle" class="sheet-subtitle">Enter your PIN to unlock</span>
+      </div>
+      <button type="button" class="icon-btn small-icon-btn sheet-close" data-close-sheet aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+      </button>
+    </div>
+    <div class="sheet-body">
+      <form id="pin-form" class="pin-form">
+        <div class="pill-search">
+          <input id="pin-input" type="password" inputmode="numeric" pattern="[0-9]*" minlength="4" maxlength="8" placeholder="4–8 digit PIN" aria-label="Hidden library PIN" autocomplete="off">
+        </div>
+        <p id="pin-error" class="error-banner" hidden></p>
+        <div class="pref-input-actions">
+          <button id="pin-clear-btn" type="button" class="tonal-pill-btn" hidden>Remove PIN</button>
+          <button id="pin-submit-btn" type="submit" class="primary-pill-btn">Unlock</button>
+        </div>
+      </form>
     </div>
   </aside>
 </body>

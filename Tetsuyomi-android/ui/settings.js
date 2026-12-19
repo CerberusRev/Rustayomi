@@ -108,6 +108,9 @@ export const DEFAULT_APP_SETTINGS = {
   // Security
   incognitoMode: false,
   secureScreen: "never",
+  showHiddenInMenu: true,
+  hideHiddenFromRecents: true,
+  hiddenPinHash: "",
 
   // Advanced
   verboseErrors: false,
@@ -1258,6 +1261,42 @@ export function setupSettings(ctx) {
       },
 
       // ==================== SECURITY ====================
+      {
+        category: "security",
+        group: "Hidden library",
+        type: "action",
+        title: "Open Hidden library",
+        subtitle: `${stats.hiddenLibraryCount || 0} hidden title${stats.hiddenLibraryCount === 1 ? "" : "s"} · Tip: long-press the Library tab to open quickly`,
+        onClick: () => ctx.openHiddenLibrary(),
+      },
+      {
+        category: "security",
+        group: "Hidden library",
+        type: "action",
+        title: "Hidden library PIN",
+        subtitle: s.hiddenPinHash
+          ? "PIN lock enabled · Tap to change or remove"
+          : "Not set · Tap to protect Hidden library with a 4–8 digit PIN",
+        onClick: () => ctx.openHiddenPinSetup(),
+      },
+      {
+        category: "security",
+        group: "Hidden library",
+        type: "toggle",
+        title: "Show Hidden library in menu",
+        subtitle: "Turn off to hide from Library ⋮ menu (still opens by holding Library tab)",
+        value: s.showHiddenInMenu,
+        onChange: v => updateSetting("showHiddenInMenu", v),
+      },
+      {
+        category: "security",
+        group: "Hidden library",
+        type: "toggle",
+        title: "Keep hidden titles out of Recents",
+        subtitle: "Prevent Hidden library chapters from showing in Recents history & downloads",
+        value: s.hideHiddenFromRecents,
+        onChange: v => updateSetting("hideHiddenFromRecents", v),
+      },
       {
         category: "security",
         group: "Privacy",

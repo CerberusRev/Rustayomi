@@ -16,6 +16,7 @@ const metaKey = "tetsuyomi.mangaMeta";
 const readerPrefsKey = "tetsuyomi.readerPrefs";
 const categoriesKey = "tetsuyomi.categories";
 const mangaCategoriesKey = "tetsuyomi.mangaCategories";
+const hiddenLibraryKey = "tetsuyomi.hiddenLibraryIds";
 
 const READER_MODE_LABELS = {
   "long-strip": "Long strip",
@@ -82,6 +83,8 @@ let lastWindowScrollY = 0;
 let lastStripScrollY = 0;
 const pagedPrefetchCache = new Map();
 let categoriesSheetManga = null;
+let mangaActionTarget = null;
+let pinSheetMode = "unlock";
 let sourceFiltersKey = null;
 let sourceDefaultFilters = [];
 let sourceFilterDraft = [];
@@ -183,6 +186,106 @@ function savedMangaCategories() {
   return map && typeof map === "object" ? map : {};
 }
 
+function savedHiddenIds() {
+  const list = readStorage(hiddenLibraryKey, []);
+  return new Set(Array.isArray(list) ? list : []);
+}
+
+function saveHiddenIds(set) {
+  writeStorage(hiddenLibraryKey, Array.from(set));
+}
+
+function isHiddenManga(mangaId) {
+  return Boolean(mangaId && savedHiddenIds().has(mangaId));
+}
+
+function setMangaHidden(manga, makeHidden) {
+  if (!manga?.id) return;
+  const library = savedLibrary();
+  if (makeHidden && !library.some(entry => entry.id === manga.id)) {
+    writeStorage(libraryKey, [...library, manga]);
+  }
+  const hidden = savedHiddenIds();
+  if (makeHidden) hidden.add(manga.id);
+  else hidden.delete(manga.id);
+  saveHiddenIds(hidden);
+  showToast(makeHidden ? `Moved "${manga.title}" to Hidden library` : `Moved "${manga.title}" to Main library`);
+  if (view.kind === "library") renderLibrary(false);
+  else if (view.kind === "hidden-library") renderLibrary(true);
+  else if (view.kind === "chapters" && currentManga?.id === manga.id) showManga(currentManga);
+  settingsApi.refresh();
+}
+
+function removeMangaFromLibrary(manga) {
+  if (!manga?.id) return false;
+  if (appSettings.confirmRemoveLibrary && !window.confirm(`Remove "${manga.title}" from your library?`)) {
+    return false;
+  }
+  const updated = savedLibrary().filter(entry => entry.id !== manga.id);
+  if (!writeStorage(libraryKey, updated)) {
+    setStatus("Could not update your library.");
+    return false;
+  }
+  const hidden = savedHiddenIds();
+  if (hidden.delete(manga.id)) saveHiddenIds(hidden);
+  setMangaCategoryIds(manga.id, []);
+  return true;
+}
+
+async function hashPin(pin) {
+  const clean = String(pin || "").trim();
+  if (window.crypto?.subtle) {
+    const buf = await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(`tetsuyomi-pin:${clean}`));
+    return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  // Fallback deterministic hash if SubtleCrypto is unavailable.
+  let h = 2166136261;
+  for (let i = 0; i < clean.length; i++) {
+    h ^= clean.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return `fnv:${(h >>> 0).toString(16)}`;
+}
+
+function openHiddenLibrary() {
+  if (appSettings.hiddenPinHash) {
+    pinSheetMode = "unlock";
+    byId("pin-sheet-title").textContent = "Unlock Hidden library";
+    byId("pin-sheet-subtitle").textContent = "Enter your PIN to view hidden titles";
+    byId("pin-input").value = "";
+    byId("pin-error").hidden = true;
+    byId("pin-clear-btn").hidden = true;
+    byId("pin-submit-btn").textContent = "Unlock";
+    openSheet("pin-sheet");
+    setTimeout(() => byId("pin-input").focus(), 100);
+    return;
+  }
+  navigate({ kind: "hidden-library" });
+}
+
+function openHiddenPinSetup() {
+  pinSheetMode = "setup";
+  const hasPin = Boolean(appSettings.hiddenPinHash);
+  byId("pin-sheet-title").textContent = hasPin ? "Change Hidden library PIN" : "Set Hidden library PIN";
+  byId("pin-sheet-subtitle").textContent = "Enter a 4–8 digit numeric PIN";
+  byId("pin-input").value = "";
+  byId("pin-error").hidden = true;
+  byId("pin-clear-btn").hidden = !hasPin;
+  byId("pin-submit-btn").textContent = "Save PIN";
+  openSheet("pin-sheet");
+  setTimeout(() => byId("pin-input").focus(), 100);
+}
+
+function openMangaActionSheet(manga) {
+  mangaActionTarget = manga;
+  const hidden = isHiddenManga(manga.id);
+  byId("manga-action-title").textContent = manga.title;
+  byId("manga-action-subtitle").textContent = hidden ? "In Hidden library" : "In Main library";
+  byId("manga-act-hidden-label").textContent = hidden ? "Move to Main library" : "Move to Hidden library";
+  byId("manga-act-categories").hidden = savedCategories().length === 0;
+  openSheet("manga-action-sheet");
+}
+
 function getMangaCategoryIds(mangaId) {
   const map = savedMangaCategories();
   return Array.isArray(map[mangaId]) ? map[mangaId] : [];
@@ -198,9 +301,12 @@ function setMangaCategoryIds(mangaId, ids) {
 
 function syncNativeHostSettings() {
   const inReader = view?.kind === "reader";
+  const inHiddenContext = view?.kind === "hidden-library"
+    || (inReader && isHiddenManga(view?.manga?.id))
+    || (view?.kind === "chapters" && isHiddenManga(view?.manga?.id));
   const keepScreenOn = inReader && Boolean(appSettings.keepScreenOn);
   const secureScreen = appSettings.secureScreen === "always"
-    || (appSettings.secureScreen === "incognito" && Boolean(appSettings.incognitoMode));
+    || (appSettings.secureScreen === "incognito" && (Boolean(appSettings.incognitoMode) || inHiddenContext));
   const orientation = inReader ? (appSettings.readerOrientation || "free") : "free";
   invoke("host_utility", { action: "set_window_flags", payload: { keepScreenOn, secureScreen } }).catch(() => {});
   invoke("host_utility", { action: "set_orientation", payload: { mode: orientation } }).catch(() => {});
@@ -589,10 +695,55 @@ function quickResumeManga(manga) {
 }
 
 function mangaTile(manga, options = {}) {
-  const { showResume = false, unreadCount = null, downloadedCount = 0, inLibraryBadge = false } = options;
+  const { showResume = false, unreadCount = null, downloadedCount = 0, inLibraryBadge = false, allowLongPress = false } = options;
   const li = document.createElement("li");
   li.className = inLibraryBadge ? "manga-tile tile-in-library" : "manga-tile";
-  const openDetails = () => navigate({ kind: "chapters", manga });
+  let longPressed = false;
+  let pressTimer = null;
+  let pressStartX = 0;
+  let pressStartY = 0;
+
+  const openDetails = () => {
+    if (longPressed) {
+      longPressed = false;
+      return;
+    }
+    navigate({ kind: "chapters", manga });
+  };
+
+  function bindLongPress(el) {
+    if (!allowLongPress) return;
+    const cancel = () => {
+      if (pressTimer) {
+        clearTimeout(pressTimer);
+        pressTimer = null;
+      }
+    };
+    el.addEventListener("pointerdown", e => {
+      if (e.button && e.button !== 0) return;
+      longPressed = false;
+      pressStartX = e.clientX;
+      pressStartY = e.clientY;
+      cancel();
+      pressTimer = setTimeout(() => {
+        longPressed = true;
+        pressTimer = null;
+        openMangaActionSheet(manga);
+      }, 480);
+    });
+    el.addEventListener("pointermove", e => {
+      if (!pressTimer) return;
+      if (Math.hypot(e.clientX - pressStartX, e.clientY - pressStartY) > 10) cancel();
+    });
+    el.addEventListener("pointerup", cancel);
+    el.addEventListener("pointercancel", cancel);
+    el.addEventListener("pointerleave", cancel);
+    el.addEventListener("contextmenu", e => {
+      e.preventDefault();
+      cancel();
+      openMangaActionSheet(manga);
+    });
+  }
 
   const coverSlot = document.createElement("div");
   coverSlot.className = "cover-slot";
@@ -602,6 +753,7 @@ function mangaTile(manga, options = {}) {
   coverBtn.className = "tile-cover-btn";
   coverBtn.setAttribute("aria-label", manga.title);
   coverBtn.onclick = openDetails;
+  bindLongPress(coverBtn);
 
   const frame = document.createElement("div");
   frame.className = "cover-frame";
@@ -649,6 +801,7 @@ function mangaTile(manga, options = {}) {
   metaBtn.type = "button";
   metaBtn.className = "tile-meta";
   metaBtn.onclick = openDetails;
+  bindLongPress(metaBtn);
   const title = document.createElement("span");
   title.className = "tile-title";
   title.textContent = manga.title;
@@ -790,8 +943,10 @@ function renderLibraryCategoriesBar() {
   }
 }
 
-function renderLibrary() {
-  const library = savedLibrary();
+function renderLibrary(hiddenOnly) {
+  const showHidden = typeof hiddenOnly === "boolean" ? hiddenOnly : view.kind === "hidden-library";
+  const hiddenSet = savedHiddenIds();
+  const library = savedLibrary().filter(m => showHidden ? hiddenSet.has(m.id) : !hiddenSet.has(m.id));
   const progress = savedProgress();
   const meta = savedMeta();
   const q = libraryQuery.value;
@@ -801,14 +956,14 @@ function renderLibrary() {
   renderLibraryCategoriesBar();
   const tipBtn = byId("library-search-tip");
   if (tipBtn) {
-    const tip = appSettings.searchSuggestions && !q && library.length ? pickLibrarySearchTip(library) : null;
+    const tip = !showHidden && appSettings.searchSuggestions && !q && library.length ? pickLibrarySearchTip(library) : null;
     tipBtn.hidden = !tip;
     if (tip) {
       tipBtn.replaceChildren(document.createTextNode(tip.label));
       tipBtn.onclick = () => {
         if (tip.query) {
           libraryQuery.value = tip.query;
-          renderLibrary();
+          renderLibrary(showHidden);
         } else {
           libraryQuery.focus();
         }
@@ -816,7 +971,8 @@ function renderLibrary() {
     }
   }
   byId("library-controls").hidden = !library.length;
-  byId("library-empty").hidden = library.length > 0;
+  byId("library-empty").hidden = showHidden || library.length > 0;
+  byId("hidden-library-empty").hidden = !showHidden || library.length > 0;
 
   if (prefs.display === "list") results.className = "results library-list";
   else if (prefs.display === "compact") results.className = "results cover-grid compact-grid";
@@ -830,7 +986,7 @@ function renderLibrary() {
 
   const enriched = library.map(manga => ({ manga, stats: mangaStats(manga, progress, meta) }));
   const filtered = enriched.filter(({ manga, stats }) => {
-    if (appSettings.hideNsfwContent && isNsfwTitle(manga)) return false;
+    if (!showHidden && appSettings.hideNsfwContent && isNsfwTitle(manga)) return false;
     if (activeLibraryCategory === "default" && getMangaCategoryIds(manga.id).length > 0) return false;
     if (activeLibraryCategory !== "all" && activeLibraryCategory !== "default" && !getMangaCategoryIds(manga.id).includes(activeLibraryCategory)) {
       return false;
@@ -863,6 +1019,7 @@ function renderLibrary() {
       showResume: appSettings.showCoverResume,
       unreadCount: appSettings.showUnreadBadge ? stats.unreadCount : null,
       downloadedCount: appSettings.showDownloadedBadge ? stats.downloadedCount : 0,
+      allowLongPress: true,
     }));
   }
 
@@ -910,10 +1067,14 @@ function renderRecents() {
   for (const chip of document.querySelectorAll("[data-recents-tab]")) {
     chip.setAttribute("aria-selected", String(chip.dataset.recentsTab === recentsFilter));
   }
+  const hideHidden = appSettings.hideHiddenFromRecents !== false;
+  const hiddenSet = hideHidden ? savedHiddenIds() : new Set();
   const progress = savedProgress();
-  const history = progress.history.length
+  const rawHistory = progress.history.length
     ? progress.history
     : (progress.last ? [{ manga: progress.last.manga, chapter: progress.last.chapter, page: progress.chapters[progress.last.chapter.id] }] : []);
+  const history = rawHistory.filter(item => !hiddenSet.has(item.manga?.id));
+  const visibleDownloads = downloads.filter(item => !hiddenSet.has(item.manga?.id));
 
   clearResults();
   results.className = "results clean-list";
@@ -939,14 +1100,14 @@ function renderRecents() {
     }
   }
 
-  if (showDownloads && downloads.length) {
+  if (showDownloads && visibleDownloads.length) {
     if (recentsFilter === "all" || activeDownloadEntries().length > 0) {
       const heading = document.createElement("li");
       heading.className = "section-header";
       heading.innerHTML = '<h2 class="section-label">Downloaded chapters</h2>';
       results.append(heading);
     }
-    const sortedDl = [...downloads].sort((a, b) =>
+    const sortedDl = [...visibleDownloads].sort((a, b) =>
       a.manga.title.localeCompare(b.manga.title) ||
       a.chapter.label.localeCompare(b.chapter.label, undefined, { numeric: true }),
     );
@@ -1019,23 +1180,17 @@ function showManga(manga) {
   saveBtn.onclick = () => {
     const current = savedLibrary();
     const exists = current.some(entry => entry.id === manga.id);
-    if (exists && appSettings.confirmRemoveLibrary && !window.confirm(`Remove "${manga.title}" from your library?`)) {
+    if (exists) {
+      if (removeMangaFromLibrary(manga)) showManga(manga);
       return;
     }
-    const updated = exists
-      ? current.filter(entry => entry.id !== manga.id)
-      : [...current, manga];
-    if (writeStorage(libraryKey, updated)) {
-      if (exists) {
-        setMangaCategoryIds(manga.id, []);
-      } else {
-        const cats = savedCategories();
-        const def = appSettings.defaultCategory;
-        if (def === "ask" && cats.length) {
-          openCategoriesManager(manga);
-        } else if (def && def !== "default" && def !== "ask" && cats.some(c => c.id === def)) {
-          setMangaCategoryIds(manga.id, [def]);
-        }
+    if (writeStorage(libraryKey, [...current, manga])) {
+      const cats = savedCategories();
+      const def = appSettings.defaultCategory;
+      if (def === "ask" && cats.length) {
+        openCategoriesManager(manga);
+      } else if (def && def !== "default" && def !== "ask" && cats.some(c => c.id === def)) {
+        setMangaCategoryIds(manga.id, [def]);
       }
       showManga(manga);
     } else {
@@ -1045,15 +1200,23 @@ function showManga(manga) {
 
   const catRow = byId("manga-categories-row");
   const catBtn = byId("manga-category-btn");
-  if (catRow && catBtn) {
+  const hideBtn = byId("manga-hide-btn");
+  if (catRow && catBtn && hideBtn) {
     const cats = savedCategories();
-    catRow.hidden = !inLibrary || !cats.length;
-    if (!catRow.hidden) {
+    catRow.hidden = !inLibrary;
+    catBtn.hidden = !inLibrary || !cats.length;
+    hideBtn.hidden = !inLibrary;
+    if (!catBtn.hidden) {
       const assigned = getMangaCategoryIds(manga.id)
         .map(id => cats.find(c => c.id === id)?.name)
         .filter(Boolean);
       catBtn.textContent = assigned.length ? `Categories: ${assigned.join(", ")}` : "Set category";
       catBtn.onclick = () => openCategoriesManager(manga);
+    }
+    if (!hideBtn.hidden) {
+      const hidden = isHiddenManga(manga.id);
+      hideBtn.textContent = hidden ? "Move to Main library" : "Move to Hidden";
+      hideBtn.onclick = () => setMangaHidden(manga, !hidden);
     }
   }
 }
@@ -1278,7 +1441,8 @@ function refreshDownloadViews() {
   updateDownloadBadge();
   if (view.kind === "downloads") renderDownloadsOnly();
   else if (view.kind === "recents") renderRecents();
-  else if (view.kind === "library") renderLibrary();
+  else if (view.kind === "library") renderLibrary(false);
+  else if (view.kind === "hidden-library") renderLibrary(true);
 }
 
 function updateTransfer(id) {
@@ -1457,7 +1621,8 @@ function setChaptersRead(ids, isRead) {
     }
   }
   if (view.kind === "chapters") renderChaptersList();
-  else if (view.kind === "library") renderLibrary();
+  else if (view.kind === "library") renderLibrary(false);
+  else if (view.kind === "hidden-library") renderLibrary(true);
   const label = ids.length === 1 ? "1 chapter" : `${ids.length} chapters`;
   showToast(`Marked ${label} as ${isRead ? "read" : "unread"}`);
 }
@@ -1737,10 +1902,14 @@ function renderChaptersList() {
 }
 
 function renderDownloadsOnly() {
-  const sorted = [...downloads].sort((a, b) =>
-    a.manga.title.localeCompare(b.manga.title) ||
-    a.chapter.label.localeCompare(b.chapter.label, undefined, { numeric: true }),
-  );
+  const hideHidden = appSettings.hideHiddenFromRecents !== false;
+  const hiddenSet = hideHidden ? savedHiddenIds() : new Set();
+  const sorted = downloads
+    .filter(item => !hiddenSet.has(item.manga?.id))
+    .sort((a, b) =>
+      a.manga.title.localeCompare(b.manga.title) ||
+      a.chapter.label.localeCompare(b.chapter.label, undefined, { numeric: true }),
+    );
   clearResults();
   results.className = "results chapter-list";
   const queuedCount = appendActiveQueueSection();
@@ -1762,7 +1931,8 @@ async function loadDownloads() {
     const available = await invoke("list_downloads");
     if (token !== requestId) return;
     downloads = available;
-    if (view.kind === "library") renderLibrary();
+    if (view.kind === "library") renderLibrary(false);
+    else if (view.kind === "hidden-library") renderLibrary(true);
     else if (view.kind === "recents") renderRecents();
     else if (view.kind === "downloads") renderDownloadsOnly();
     else if (view.kind === "chapters") renderChaptersList();
@@ -2134,6 +2304,7 @@ function show(state) {
   }
 
   const isLibrary = state.kind === "library";
+  const isHiddenLibrary = state.kind === "hidden-library";
   const isRecents = state.kind === "recents";
   const isBrowseHub = state.kind === "browse-hub";
   const isSourceBrowse = state.kind === "browse";
@@ -2154,6 +2325,9 @@ function show(state) {
       recents: "Recents",
       "browse-hub": "Browse",
     }[state.kind] || "Tetsuyomi";
+  } else if (isHiddenLibrary) {
+    byId("compact-title").textContent = "Hidden library";
+    byId("compact-subtitle").textContent = "Private shelf";
   } else if (isSettingsRoot) {
     byId("heading").textContent = "Settings";
   } else if (isSettings) {
@@ -2170,7 +2344,7 @@ function show(state) {
     byId("compact-subtitle").textContent = "Offline chapters";
   }
 
-  byId("library-filter-btn").hidden = !isLibrary;
+  byId("library-filter-btn").hidden = !isLibrary && !isHiddenLibrary;
   byId("source-filter-btn").hidden = !isSourceBrowse;
   byId("reader-settings-btn").hidden = !isReader;
   byId("settings-help-btn").hidden = !isSettingsRoot;
@@ -2183,11 +2357,13 @@ function show(state) {
     : null;
   byId("repos-btn").hidden = !isBrowseHub;
   byId("overflow-btn").hidden = isReader || isSettings;
-  byId("menu-display-item").hidden = !isLibrary;
+  byId("menu-hidden-library").hidden = !isLibrary || appSettings.showHiddenInMenu === false;
+  byId("menu-display-item").hidden = !isLibrary && !isHiddenLibrary;
   byId("menu-clear-history").hidden = !isRecents;
 
-  byId("library-controls").hidden = !isLibrary;
+  byId("library-controls").hidden = !isLibrary && !isHiddenLibrary;
   byId("library-empty").hidden = true;
+  byId("hidden-library-empty").hidden = true;
   byId("recents-controls").hidden = !isRecents;
   byId("browse-hub").hidden = !isBrowseHub;
   byId("settings-view").hidden = !isSettings;
@@ -2215,7 +2391,13 @@ function show(state) {
   window.scrollTo(0, 0);
 
   if (isLibrary) {
-    renderLibrary();
+    libraryQuery.value = "";
+    renderLibrary(false);
+    loadDownloads();
+  }
+  if (isHiddenLibrary) {
+    libraryQuery.value = "";
+    renderLibrary(true);
     loadDownloads();
   }
   if (isRecents) {
@@ -2748,7 +2930,7 @@ byId("source-filter-apply").onclick = () => {
   loadBrowse(1);
 };
 
-libraryQuery.addEventListener("input", renderLibrary);
+libraryQuery.addEventListener("input", () => renderLibrary());
 libraryQueryClear.onclick = () => {
   libraryQuery.value = "";
   renderLibrary();
@@ -2905,6 +3087,7 @@ function buildBackupPayload() {
     version: 1,
     exportedAt: new Date().toISOString(),
     library: savedLibrary(),
+    hiddenLibraryIds: Array.from(savedHiddenIds()),
     categories: savedCategories(),
     mangaCategories: savedMangaCategories(),
     progress: savedProgress(),
@@ -2925,6 +3108,8 @@ const settingsApi = setupSettings({
   formatDate: ts => formatRelativeTime(ts),
   getCategories: savedCategories,
   openCategoriesManager: () => openCategoriesManager(null),
+  openHiddenLibrary,
+  openHiddenPinSetup,
   getAppSettings: () => appSettings,
   setAppSettings: next => {
     appSettings = { ...DEFAULT_APP_SETTINGS, ...next };
@@ -2949,8 +3134,12 @@ const settingsApi = setupSettings({
   },
   getAppStats: () => {
     const progress = savedProgress();
+    const hiddenSet = savedHiddenIds();
+    const allLib = savedLibrary();
+    const hiddenCount = allLib.filter(m => hiddenSet.has(m.id)).length;
     return {
-      libraryCount: savedLibrary().length,
+      libraryCount: allLib.length - hiddenCount,
+      hiddenLibraryCount: hiddenCount,
       categoriesCount: savedCategories().length,
       downloadedChapters: downloads.length,
       activeDownloads: activeDownloadEntries().length,
@@ -3059,6 +3248,7 @@ function applyBackupPayload(rawText) {
   const data = JSON.parse(rawText);
   if (!data || typeof data !== "object") throw new Error("Invalid backup file.");
   if (Array.isArray(data.library)) writeStorage(libraryKey, data.library);
+  if (Array.isArray(data.hiddenLibraryIds)) writeStorage(hiddenLibraryKey, data.hiddenLibraryIds);
   if (Array.isArray(data.categories)) saveCategories(data.categories);
   if (data.mangaCategories && typeof data.mangaCategories === "object") writeStorage(mangaCategoriesKey, data.mangaCategories);
   if (data.progress && typeof data.progress === "object") writeStorage(progressKey, data.progress);
@@ -3093,11 +3283,79 @@ overflowBtn.onclick = event => {
   overflowBtn.setAttribute("aria-expanded", String(!nextHidden));
 };
 
+byId("manga-act-open").onclick = () => {
+  const target = mangaActionTarget;
+  closeSheets();
+  if (target) navigate({ kind: "chapters", manga: target });
+};
+byId("manga-act-resume").onclick = () => {
+  const target = mangaActionTarget;
+  closeSheets();
+  if (target) quickResumeManga(target);
+};
+byId("manga-act-toggle-hidden").onclick = () => {
+  const target = mangaActionTarget;
+  closeSheets();
+  if (target) setMangaHidden(target, !isHiddenManga(target.id));
+};
+byId("manga-act-categories").onclick = () => {
+  const target = mangaActionTarget;
+  closeSheets();
+  if (target) openCategoriesManager(target);
+};
+byId("manga-act-remove").onclick = () => {
+  const target = mangaActionTarget;
+  closeSheets();
+  if (target && removeMangaFromLibrary(target)) {
+    showToast(`Removed "${target.title}" from library`);
+    if (view.kind === "library") renderLibrary(false);
+    else if (view.kind === "hidden-library") renderLibrary(true);
+  }
+};
+
+byId("pin-clear-btn").onclick = () => {
+  appSettings = { ...appSettings, hiddenPinHash: "" };
+  saveAppSettings(appSettings);
+  closeSheets();
+  settingsApi.refresh();
+  showToast("Removed Hidden library PIN");
+};
+
+byId("pin-form").onsubmit = async event => {
+  event.preventDefault();
+  const raw = byId("pin-input").value.trim();
+  const errEl = byId("pin-error");
+  if (!/^\d{4,8}$/.test(raw)) {
+    errEl.textContent = "Enter a 4 to 8 digit numeric PIN.";
+    errEl.hidden = false;
+    return;
+  }
+  const hashed = await hashPin(raw);
+  if (pinSheetMode === "setup") {
+    appSettings = { ...appSettings, hiddenPinHash: hashed };
+    saveAppSettings(appSettings);
+    closeSheets();
+    settingsApi.refresh();
+    showToast("Saved Hidden library PIN");
+    return;
+  }
+  if (hashed !== appSettings.hiddenPinHash) {
+    errEl.textContent = "Incorrect PIN.";
+    errEl.hidden = false;
+    byId("pin-input").value = "";
+    byId("pin-input").focus();
+    return;
+  }
+  closeSheets();
+  navigate({ kind: "hidden-library" });
+};
+
 overflowMenu.onclick = event => {
   const action = event.target.closest("[data-menu]")?.dataset.menu;
   if (!action) return;
   closeMenu();
-  if (action === "settings") navigate({ kind: "settings", category: null });
+  if (action === "hidden-library") openHiddenLibrary();
+  else if (action === "settings") navigate({ kind: "settings", category: null });
   else if (action === "downloads") navigate({ kind: "downloads" });
   else if (action === "repos") openSheet("repos-sheet");
   else if (action === "display") openSheet("library-sheet");
@@ -3255,10 +3513,12 @@ for (const tab of tabs.children) {
   const kind = tab.dataset.view;
   tab.addEventListener("pointerdown", () => {
     longPressed = false;
-    if (kind !== "recents" && kind !== "browse-hub") return;
+    if (kind !== "library" && kind !== "recents" && kind !== "browse-hub") return;
     pressTimer = setTimeout(() => {
       longPressed = true;
-      if (kind === "recents") {
+      if (kind === "library") {
+        openHiddenLibrary();
+      } else if (kind === "recents") {
         if (appSettings.recentsLongTap === "downloads") {
           navigate({ kind: "downloads" });
         } else {
